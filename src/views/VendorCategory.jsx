@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { ArrowLeft, Plus, Copy, CheckCircle2, Sparkles } from 'lucide-react';
+import { ArrowLeft, Plus, Copy, CheckCircle2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORY_BY_KEY, VENDOR_STATUSES, AVAILABILITY } from '../data/categories.js';
 import { TASKS } from '../data/plan.js';
-import { bookedVendor, chosenQuote, vendorCost, budgetSummary } from '../lib/derive.js';
-import { money, fmtDate, plural, addDays, parseDay } from '../lib/util.js';
+import { bookedVendor, chosenQuote, vendorCost, budgetSummary, taskDue } from '../lib/derive.js';
+import { money, fmtDate, plural } from '../lib/util.js';
 import { PageHead, Empty, Photo, Stars, toast } from '../components/ui.jsx';
 import { AddVendorModal } from './Vendors.jsx';
 import { BookModal } from './VendorDetail.jsx';
-import { openAssistant } from '../components/Assistant.jsx';
+import { ContactLine } from '../components/VendorContact.jsx';
+import AskButton from '../components/AskButton.jsx';
 import VenueDirectory from '../components/VenueDirectory.jsx';
 
 export const STATUS_LABEL = Object.fromEntries(VENDOR_STATUSES.map((s) => [s.key, s.label]));
@@ -36,14 +37,14 @@ export default function VendorCategory({ category }) {
     <div>
       <a className="back" href="#/vendors"><ArrowLeft size={14} /> Vendors</a>
       <PageHead title={<>{cat.emoji} {cat.label}</>} lede={cat.blurb}>
-        <button className="btn ghost" onClick={() => openAssistant(`We're looking for a ${cat.label.toLowerCase()}. Based on our plan and the options we've saved, what should we look for and which looks strongest so far?`)}><Sparkles size={15} /> Ask your planner</button>
+        <AskButton prompt={`We're looking for a ${cat.label.toLowerCase()}. Based on our plan and the options we've saved, what should we look for and which looks strongest so far?`} />
         <button className="btn primary" onClick={() => setAdding(true)}><Plus size={16} /> Add option</button>
       </PageHead>
 
       <div className="row wrap" style={{ marginBottom: 16, gap: 8 }}>
         {booked && <span className="chip green"><CheckCircle2 size={13} /> Booked {booked.name}</span>}
         {line && line.allocated > 0 && <span className="chip">Budget target {money(line.allocated)}</span>}
-        {task && state.wedding.date && !booked && <a className="chip" href={`#/plan/${task.id}`} style={{ textDecoration: 'none' }}>Plan to book by {fmtDate(addDays(parseDay(state.wedding.date), -task.before), { month: 'short', day: 'numeric', year: 'numeric' })}</a>}
+        {task && state.wedding.date && !booked && <a className="chip" href={`#/plan/${task.id}`} style={{ textDecoration: 'none' }}>Plan to book by {fmtDate(taskDue(state, task), { month: 'short', day: 'numeric', year: 'numeric' })}</a>}
       </div>
 
       <div className="tabs">
@@ -92,6 +93,7 @@ function VendorCard({ vendor: v, state }) {
           <span className={`chip ${v.status === 'booked' ? 'green' : ''}`}>{STATUS_LABEL[v.status]}</span>
         </div>
         {v.location && <div className="tiny muted">{v.location}</div>}
+        <ContactLine vendor={v} />
         <div className="row between">
           <span className="num" style={{ fontWeight: 600 }}>{cost ? money(cost) : <span className="muted small">{v.startingPrice || 'No quote yet'}</span>}</span>
           <Stars value={v.rating} onChange={(n) => update((s) => { s.vendors.find((x) => x.id === v.id).rating = n; })} size={14} />

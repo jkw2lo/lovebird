@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Plus, Wand2, Printer, Trash2, X, Search, AlertTriangle, Circle, RectangleHorizontal } from 'lucide-react';
+import { Wand2, Printer, Trash2, X, Search, AlertTriangle, Circle, RectangleHorizontal } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { seatableGuests, sideLabel } from '../lib/derive.js';
 import { fullName, initials, newId, plural } from '../lib/util.js';
@@ -267,6 +267,15 @@ function TableShape({ table: t, state, selected, drop, onSelect, onDragOver, onD
   );
 }
 
+function deleteTable(table, guestIds) {
+  update((s) => { s.tables = s.tables.filter((x) => x.id !== table.id); for (const g of s.guests) if (g.tableId === table.id) g.tableId = null; });
+  toast(`Deleted ${table.name}`, { label: 'Undo', run: () => update((s) => {
+    s.tables.push({ ...table });
+    // Anyone who has been given another seat since then keeps it.
+    for (const g of s.guests) if (guestIds.includes(g.id) && !g.tableId) g.tableId = table.id;
+  }) });
+}
+
 function TablePanel({ table: t, state, onClose }) {
   const at = state.guests.filter((g) => g.tableId === t.id);
   const set = (patch) => update((s) => { Object.assign(s.tables.find((x) => x.id === t.id), patch); });
@@ -291,7 +300,7 @@ function TablePanel({ table: t, state, onClose }) {
           </div>
         ))}
       </div>
-      <button className="btn sm ghost danger" style={{ alignSelf: 'flex-start' }} onClick={() => { update((s) => { s.tables = s.tables.filter((x) => x.id !== t.id); for (const g of s.guests) if (g.tableId === t.id) g.tableId = null; }); onClose(); }}><Trash2 size={14} /> Delete table</button>
+      <button className="btn sm ghost danger" style={{ alignSelf: 'flex-start' }} onClick={() => { deleteTable(t, at.map((g) => g.id)); onClose(); }}><Trash2 size={14} /> Delete table</button>
     </div>
   );
 }

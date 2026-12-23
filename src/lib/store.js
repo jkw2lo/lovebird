@@ -12,12 +12,13 @@ import { getPhoto, syncPhotosToDisk } from './photos.js';
 import { HAS_SERVER } from './util.js';
 
 export const DEFAULT_MODEL = 'claude-opus-5';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 export function initialState() {
   return {
     version: SCHEMA_VERSION,
     onboarded: false,
+    startedAt: null, // when planning began; deadlines are fitted between this and the wedding
     wedding: {
       partner1: '', partner2: '', date: '', dateIdeas: '', city: '',
       guestEstimate: 120, budget: 35000, style: '', priorities: [], hobbies: [], notes: '',
@@ -50,6 +51,14 @@ function migrate(saved) {
     budget: { ...base.budget, ...saved.budget },
   };
   // v1 → v2: budget contributors and celebrations were added (defaults above cover it).
+  // v2 → v3: remember when planning started. For older plans, use the earliest thing we have a time for.
+  if (s.onboarded && !s.startedAt) {
+    const times = [...s.vendors.map((v) => v.createdAt), ...Object.values(s.tasks).map((t) => t.doneAt)].filter(Boolean);
+    s.startedAt = Math.min(Date.now(), ...times);
+  }
+  // v3 → v4: vendors keep contact dates and visits. Ones already marked Contacted have no
+  // date, so they get no reminder until you add one.
+  s.vendors = s.vendors.map((v) => ({ contactedOn: '', followUpOn: '', repliedOn: '', visits: [], ...v }));
   s.version = SCHEMA_VERSION;
   return s;
 }
@@ -119,6 +128,8 @@ export async function boot() {
 }
 
 function flush() {
+  // Text boxes save when you leave them, so leave the current one before closing.
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;

@@ -233,6 +233,15 @@ export const VENDOR_STATUSES = [
   { key: 'passed', label: 'Passed', hint: 'Not for you' },
 ];
 
+export const VISIT_KINDS = [
+  { key: 'call', label: 'Call' },
+  { key: 'tour', label: 'Tour' },
+  { key: 'tasting', label: 'Tasting' },
+  { key: 'fitting', label: 'Fitting or trial' },
+  { key: 'meeting', label: 'Meeting' },
+];
+export const VISIT_LABEL = Object.fromEntries(VISIT_KINDS.map((k) => [k.key, k.label]));
+
 export const AVAILABILITY = [
   { key: 'unknown', label: 'Not asked yet' },
   { key: 'available', label: 'Available' },

@@ -210,4 +210,7 @@ export const TASKS = [
     why: 'Get it cleaned soon; stains set over time.', tips: [] },
 ];
 
+// When a step you add yourself is due, by phase.
+export const PHASE_BEFORE = { foundation: 360, big: 300, team: 240, look: 180, finish: 110, invite: 50, final: 14, week: 2, after: -30 };
+
 export const TASK_BY_ID = Object.fromEntries(TASKS.map((t) => [t.id, t]));

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Plus, Link2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORIES, CATEGORY_BY_KEY } from '../data/categories.js';
-import { bookedVendor, vendorCost, chosenQuote } from '../lib/derive.js';
+import { bookedVendor, vendorCost, chosenQuote, taskDue } from '../lib/derive.js';
 import { TASKS } from '../data/plan.js';
-import { money, plural, fmtDate, parseDay, addDays } from '../lib/util.js';
+import { money, plural, fmtDate } from '../lib/util.js';
 import { PageHead, Modal, Field, go, toast } from '../components/ui.jsx';
 import { newVendor } from '../lib/magpie.js';
 import { unfurl, keepPhoto } from '../lib/links.js';
@@ -12,7 +12,6 @@ import { unfurl, keepPhoto } from '../lib/links.js';
 export default function Vendors() {
   const state = useAppState();
   const [adding, setAdding] = useState(false);
-  const wedding = parseDay(state.wedding.date);
 
   const groups = [
     { label: 'Essentials', items: CATEGORIES.filter((c) => c.essential) },
@@ -34,7 +33,7 @@ export default function Vendors() {
               const options = state.vendors.filter((v) => v.category === c.key && v.status !== 'passed');
               const quoted = options.filter((v) => chosenQuote(v));
               const task = TASKS.find((t) => t.books === c.key);
-              const bookBy = wedding && task ? addDays(wedding, -task.before) : null;
+              const bookBy = task ? taskDue(state, task) : null;
               return (
                 <a key={c.key} href={`#/vendors/${c.key}`} className={`card cat-card ${booked ? 'booked' : ''}`}>
                   <div className="row between top">
@@ -94,7 +93,7 @@ export function AddVendorModal({ category, onClose, initial = {} }) {
   }
 
   return (
-    <Modal title="Add a vendor option" subtitle="Just the basics for now. You can add quotes, contacts and notes on the next screen." onClose={() => onClose(null)}
+    <Modal title="Add a vendor option" subtitle="Just the basics for now. You can add quotes, contacts and notes on the next screen." onClose={() => onClose(null)} guard
       footer={<><button className="btn ghost" onClick={() => onClose(null)}>Cancel</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Add vendor'}</button></>}>
       <div className="stack">
         {!category && (

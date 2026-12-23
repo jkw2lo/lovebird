@@ -1,12 +1,13 @@
 import { useState, useEffect, Fragment } from 'react';
 import BudgetBuilder from '../components/BudgetBuilder.jsx';
-import { ChevronDown, Plus, Trash2, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2, RotateCcw, Wand2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
+import { deletePayment, removeItems } from '../lib/actions.js';
 import { budgetSummary, vendorCost } from '../lib/derive.js';
 import { BUDGET_LINES } from '../data/categories.js';
 import { money, fmtDate, newId, relDays, daysBetween, parseDay, today, dayString } from '../lib/util.js';
-import { PageHead, MoneyInput, Text, Bar, Segmented } from '../components/ui.jsx';
-import { openAssistant } from '../components/Assistant.jsx';
+import { PageHead, MoneyInput, Text, Bar, Segmented, toast } from '../components/ui.jsx';
+import AskButton from '../components/AskButton.jsx';
 
 export default function Budget({ query }) {
   const state = useAppState();
@@ -22,7 +23,7 @@ export default function Budget({ query }) {
   return (
     <div className="stack loose">
       <PageHead eyebrow="Budget" title="Where the money goes" lede="Targets start from typical splits for a US wedding. Change any of them; booked vendors and extra expenses fill in what's committed.">
-        <button className="btn ghost" onClick={() => openAssistant('Look at our budget. Are we on track, and where could we save if we need to?')}><Sparkles size={15} /> Ask your planner</button>
+        <AskButton prompt={'Look at our budget. Are we on track, and where could we save if we need to?'} />
         <button className="btn" onClick={() => setBuilding(true)}><Wand2 size={15} /> Plan it step by step</button>
       </PageHead>
 
@@ -50,7 +51,7 @@ export default function Budget({ query }) {
           <h2>By category</h2>
           <div className="row">
             {Math.abs(unallocated) > 1 && <span className={`chip ${unallocated < 0 ? 'warn' : ''}`}>{unallocated < 0 ? `Targets are ${money(-unallocated)} over your total` : `${money(unallocated)} not assigned to a category`}</span>}
-            {Object.keys(state.budget.allocations).length > 0 && <button className="btn sm ghost" onClick={() => update((s) => { s.budget.allocations = {}; })}><RotateCcw size={14} /> Reset targets</button>}
+            {Object.keys(state.budget.allocations).length > 0 && <button className="btn sm ghost" onClick={() => { const before = state.budget.allocations; update((s) => { s.budget.allocations = {}; }); toast('Targets reset to typical splits', { label: 'Undo', run: () => update((s) => { s.budget.allocations = before; }) }); }}><RotateCcw size={14} /> Reset targets</button>}
           </div>
         </div>
         <div className="card-body table-wrap">
@@ -99,7 +100,7 @@ function LineDetail({ line, state }) {
           <input type="checkbox" className="check" checked={!!e.paid} onChange={(ev) => setExtra(e.id, { paid: ev.target.checked })} title="Paid" aria-label="Paid" />
           <Text className="input sm grow" value={e.label} onChange={(label) => setExtra(e.id, { label })} placeholder="What is it?" />
           <div style={{ width: 130 }}><MoneyInput className="input sm" value={e.amount} onChange={(amount) => setExtra(e.id, { amount })} /></div>
-          <button className="btn sm ghost icon" aria-label="Delete" onClick={() => update((s) => { s.budget.extras = s.budget.extras.filter((x) => x.id !== e.id); })}><Trash2 size={14} /></button>
+          <button className="btn sm ghost icon" aria-label="Delete" onClick={() => removeItems((s) => s.budget.extras, e.id, `Deleted ${e.label ? `“${e.label}”` : 'the expense'}`)}><Trash2 size={14} /></button>
         </div>
       ))}
       {line.booked.length === 0 && line.extras.length === 0 && <p className="small muted">Nothing committed yet. {line.key !== 'other' ? <>Book a vendor under <a href={`#/vendors/${line.key}`}>{line.label}</a>, or add</> : 'Add'} an expense below (things you buy yourself, fees, tips).</p>}
@@ -144,7 +145,7 @@ function PaymentsList({ state }) {
                   <td><MoneyInput className="input sm" value={p.amount} onChange={(amount) => setP(p.id, { amount })} /></td>
                   <td><input type="date" className="input sm" value={p.due} onChange={(e) => setP(p.id, { due: e.target.value })} /></td>
                   <td className="small hide-mobile nowrap">{p.paid ? <span className="muted">Paid {p.paidOn ? fmtDate(p.paidOn, { month: 'short', day: 'numeric' }) : ''}</span> : p.daysLeft !== null ? <span className={`due ${p.daysLeft < 0 ? 'overdue' : p.daysLeft < 14 ? 'soon' : ''}`}>{relDays(p.daysLeft)}</span> : null}</td>
-                  <td><button className="btn sm ghost icon" aria-label="Delete payment" onClick={() => update((s) => { s.payments = s.payments.filter((x) => x.id !== p.id); })}><Trash2 size={14} /></button></td>
+                  <td><button className="btn sm ghost icon" aria-label="Delete payment" onClick={() => deletePayment(p)}><Trash2 size={14} /></button></td>
                 </tr>
               ))}
             </tbody>

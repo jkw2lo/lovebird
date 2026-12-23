@@ -2,7 +2,7 @@ import { useMemo, useState, useCallback, lazy, Suspense } from 'react';
 
 // The map library only loads when you switch to the map.
 const VenueMap = lazy(() => import('./VenueMap.jsx'));
-import { Plus, Check, ExternalLink, Users, Info, Sparkles, MapPin } from 'lucide-react';
+import { Plus, Check, ExternalLink, Users, Info, MapPin } from 'lucide-react';
 import { update, getState } from '../lib/store.js';
 import { VENUE_CITIES, TORONTO, VENUE_TYPES, CATERING_LABEL, venueEstimate, cityFor } from '../data/venues.js';
 import { budgetSummary } from '../lib/derive.js';
@@ -10,7 +10,7 @@ import { newVendor } from '../lib/magpie.js';
 import { keepPhoto } from '../lib/links.js';
 import { money, plural } from '../lib/util.js';
 import { Modal, Photo, Segmented, go, toast } from './ui.jsx';
-import { openAssistant } from './Assistant.jsx';
+import AskButton from './AskButton.jsx';
 
 // Researched venues, by city, that you can browse, filter by what fits, and add to your options.
 
@@ -213,7 +213,7 @@ function VenueDetail({ city, row, guests, target, added, onClose }) {
     <Modal title={v.name} subtitle={[v.area, city.label, VENUE_TYPES[v.type].label, SETTING_LABEL[v.setting]].filter(Boolean).join(' · ')} onClose={onClose} wide
       footer={<>
         <a className="btn ghost" href={v.website} target="_blank" rel="noreferrer" style={{ marginRight: 'auto' }}><ExternalLink size={14} /> Venue website</a>
-        <button className="btn ghost" onClick={() => { onClose(); openAssistant(`Tell us about ${v.name} in ${city.label} as a wedding venue for about ${guests} guests. Is it a good fit for our style and budget, and what should we ask them?`); }}><Sparkles size={14} /> Ask your planner</button>
+        <AskButton before={onClose} prompt={`Tell us about ${v.name} in ${city.label} as a wedding venue for about ${guests} guests. Is it a good fit for our style and budget, and what should we ask them?`} />
         {added ? <a className="btn primary" href={`#/vendor/${added.id}`} onClick={onClose}>Open in my options</a>
           : <button className="btn primary" onClick={() => { addVenue(city, v); onClose(); }}><Plus size={15} /> Add to my options</button>}
       </>}>

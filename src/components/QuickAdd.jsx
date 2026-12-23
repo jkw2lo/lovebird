@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Search, Check, X as XIcon } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORIES, BUDGET_LINES } from '../data/categories.js';
-import { PHASES } from '../data/plan.js';
+import { PHASES, PHASE_BEFORE } from '../data/plan.js';
+import { currentPhase, phaseWhen } from '../lib/derive.js';
 import { saveLink } from '../lib/links.js';
 import { newId, fullName, plural } from '../lib/util.js';
 import { Modal, Field, MoneyInput, go, toast } from './ui.jsx';
@@ -34,7 +35,7 @@ export default function QuickAdd() {
     const onOpen = (e) => { setKind(e.detail.kind); setOpen(true); };
     const onKey = (e) => {
       const tag = (e.target.tagName || '').toLowerCase();
-      if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !['input', 'textarea', 'select'].includes(tag) && !e.target.isContentEditable && !document.querySelector('.overlay, .drawer')) {
+      if (e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !['input', 'textarea', 'select'].includes(tag) && !e.target.isContentEditable && !document.querySelector('.overlay, .drawer, .interview')) {
         e.preventDefault();
         setKind(null);
         setOpen(true);
@@ -55,7 +56,7 @@ export default function QuickAdd() {
   const titles = { link: 'Save a link', quote: 'Log a quote', rsvp: 'Record an RSVP', expense: 'Add an expense', todo: 'Add a to-do' };
 
   return (
-    <Modal title={kind ? titles[kind] : 'Add something'} subtitle={kind ? null : 'Tip: press N anywhere to open this.'} onClose={close}>
+    <Modal guard={['link', 'expense', 'todo'].includes(kind)} title={kind ? titles[kind] : 'Add something'} subtitle={kind ? null : 'Tip: press N anywhere to open this.'} onClose={close}>
       {!kind && (
         <div className="tiles">
           {TILES.map((t) => (
@@ -143,7 +144,7 @@ function RsvpForm() {
   const meals = [...new Set(state.guests.map((g) => g.meal).filter(Boolean))];
   const set = (id, patch) => update((s) => { Object.assign(s.guests.find((g) => g.id === id), patch); });
 
-  if (!state.guests.length) return <p className="ink2">Your guest list is empty. Add guests first, then come back here as replies arrive.</p>;
+  if (!state.guests.length) return <p className="ink2">Your guest list is empty. Add guests first, then come back here as replies arrive. <button className="btn sm" onClick={() => openQuickAdd('guests')}>Add guests</button></p>;
   return (
     <div className="stack">
       <div className="row" style={{ position: 'relative' }}>
@@ -201,11 +202,10 @@ function ExpenseForm({ onDone }) {
   );
 }
 
-const PHASE_BEFORE = { foundation: 360, big: 300, team: 240, look: 180, finish: 110, invite: 50, final: 14, week: 2, after: -30 };
-
 function TodoForm({ onDone }) {
+  const state = useAppState();
   const [title, setTitle] = useState('');
-  const [phase, setPhase] = useState('foundation');
+  const [phase, setPhase] = useState(() => currentPhase(state).key);
   const save = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -217,7 +217,7 @@ function TodoForm({ onDone }) {
     <form className="stack" onSubmit={save}>
       <Field label="What needs doing?"><input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Book the hair trial" /></Field>
       <Field label="When">
-        <select className="select" value={phase} onChange={(e) => setPhase(e.target.value)}>{PHASES.map((p) => <option key={p.key} value={p.key}>{p.label} ({p.when})</option>)}</select>
+        <select className="select" value={phase} onChange={(e) => setPhase(e.target.value)}>{PHASES.map((p) => <option key={p.key} value={p.key}>{p.label} ({phaseWhen(state, p)})</option>)}</select>
       </Field>
       <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={!title.trim()}>Add to plan</button>
     </form>

@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect, Fragment } from 'react';
 import GuestBuilder from '../components/GuestBuilder.jsx';
 import { Plus, Download, Upload, Search, Trash2, X, UserPlus, Send, Wand2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
+import { removeItems } from '../lib/actions.js';
 import { guestStats, sideLabel } from '../lib/derive.js';
 import { newGuest, parseGuestLines, guestsFromCsv, guestsToCsv } from '../lib/guests.js';
 import { fullName, plural, download, dayString, today } from '../lib/util.js';
@@ -131,7 +132,7 @@ export default function Guests({ query }) {
                   <option value="p1">{sideLabel(state, 'p1')}</option><option value="p2">{sideLabel(state, 'p2')}</option><option value="both">Both</option>
                 </select>
                 <span className="grow" />
-                <button className="btn sm danger" onClick={() => { const n = selected.size; update((s) => { s.guests = s.guests.filter((g) => !selected.has(g.id)); }); setSelected(new Set()); toast(`Removed ${plural(n, 'guest')}`); }}><Trash2 size={14} /> Remove</button>
+                <button className="btn sm danger" onClick={() => { removeItems((s) => s.guests, [...selected], `Removed ${plural(selected.size, 'guest')}`); setSelected(new Set()); }}><Trash2 size={14} /> Remove</button>
                 <button className="btn sm ghost icon" aria-label="Clear selection" onClick={() => setSelected(new Set())}><X size={14} /></button>
               </div>
             )}
@@ -223,7 +224,7 @@ export function AddGuestsModal({ onClose }) {
   };
 
   return (
-    <Modal title="Add guests" onClose={onClose} wide
+    <Modal title="Add guests" onClose={onClose} wide guard
       footer={<><span className="grow small muted">{preview.length ? `${plural(preview.length, 'guest')} ready to add` : ''}</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!preview.length} onClick={save}>Add {preview.length || ''}</button></>}>
       <div className="stack">
         <Segmented value={mode} onChange={setMode} options={[{ value: 'list', label: 'Type a list' }, { value: 'csv', label: 'Import a spreadsheet' }]} />

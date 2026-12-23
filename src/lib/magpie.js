@@ -130,6 +130,7 @@ export function newVendor(fields) {
     id: newId('v_'), category: 'venue', name: '', website: '', email: '', phone: '', instagram: '', contactName: '',
     location: '', status: 'idea', availability: 'unknown', holdUntil: '', rating: 0, notes: '', pros: '', cons: '',
     summary: '', details: [], startingPrice: '', imageId: null, imageUrl: null, quotes: [], chosenQuoteId: null,
+    contactedOn: '', followUpOn: '', repliedOn: '', visits: [],
     answers: {}, tags: [], favorite: false, createdAt: Date.now(),
     ...fields,
   };

@@ -1,10 +1,11 @@
-import { Plus, Trash2, Printer, Sparkles, Wand2 } from 'lucide-react';
+import { Plus, Trash2, Printer, Wand2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
+import { removeItems } from '../lib/actions.js';
 import { DAYOF_TEMPLATE } from '../data/dayof.js';
 import { CATEGORY_BY_KEY } from '../data/categories.js';
 import { newId, fmtDate, fmtTime } from '../lib/util.js';
 import { PageHead, Text, Empty } from '../components/ui.jsx';
-import { openAssistant } from '../components/Assistant.jsx';
+import AskButton from '../components/AskButton.jsx';
 
 export default function DayOf() {
   const state = useAppState();
@@ -32,7 +33,7 @@ export default function DayOf() {
   return (
     <div className="stack loose">
       <PageHead eyebrow="Day-of" title="The day, hour by hour" lede={`${state.wedding.date ? fmtDate(state.wedding.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + '. ' : ''}Share this with your vendors, your wedding party and whoever is running the day, so everyone knows where to be.`}>
-        <button className="btn ghost" onClick={() => openAssistant('Look over our day-of timeline. Is anything too tight or missing?')} disabled={!rows.length}><Sparkles size={15} /> Check it with your planner</button>
+        <AskButton prompt={'Look over our day-of timeline. Is anything too tight or missing?'} disabled={!rows.length}>Check it with your planner</AskButton>
         <button className="btn" onClick={() => window.print()} disabled={!rows.length}><Printer size={15} /> Print</button>
         <button className="btn primary" onClick={add}><Plus size={16} /> Add</button>
       </PageHead>
@@ -76,7 +77,7 @@ export default function DayOf() {
                   <Text className="input bare small" style={{ padding: 0 }} value={r.notes} onChange={(notes) => set(r.id, { notes })} placeholder="Notes, location…" />
                 </div>
                 <Text className="input sm" value={r.who} onChange={(who) => set(r.id, { who })} placeholder="Who" />
-                <button className="btn ghost icon sm no-print" aria-label="Delete" onClick={() => update((s) => { s.dayof = s.dayof.filter((x) => x.id !== r.id); })}><Trash2 size={14} /></button>
+                <button className="btn ghost icon sm no-print" aria-label="Delete" onClick={() => removeItems((s) => s.dayof, r.id, `Deleted ${r.title ? `“${r.title}”` : 'the entry'}`)}><Trash2 size={14} /></button>
               </div>
             </div>
           ))}

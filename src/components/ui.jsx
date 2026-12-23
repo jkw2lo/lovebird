@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, useRef, useId, Fragment, Children, isValidElement, cloneElement } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, useRef, useId, Fragment, Children, isValidElement, cloneElement } from 'react';
 import { X, Star } from 'lucide-react';
 import { useImage } from '../lib/store.js';
 
@@ -17,7 +17,35 @@ export function useRoute() {
 }
 
 export function go(path) {
+  markForward();
   window.location.hash = '#/' + path.replace(/^\/?/, '');
+}
+
+// New pages open at the top; Back returns you to where you were on the last one.
+let forward = false;
+function markForward() {
+  forward = true;
+  setTimeout(() => { forward = false; }, 300);
+}
+
+export function useScrollMemory() {
+  const { hash } = window.location;
+  const here = useRef(hash);
+  const positions = useRef(new Map());
+  useEffect(() => {
+    window.history.scrollRestoration = 'manual';
+    const onClick = (e) => { if (e.target.closest && e.target.closest('a[href^="#"]')) markForward(); };
+    const onScroll = () => positions.current.set(here.current, window.scrollY);
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { document.removeEventListener('click', onClick, true); window.removeEventListener('scroll', onScroll); };
+  }, []);
+  useLayoutEffect(() => {
+    if (here.current === hash) return;
+    here.current = hash;
+    window.scrollTo(0, forward ? 0 : positions.current.get(hash) || 0);
+    forward = false;
+  }, [hash]);
 }
 
 // ---------- toast
@@ -44,21 +72,61 @@ export function Toaster() {
 
 // ---------- overlays
 
-export function Modal({ title, subtitle, onClose, children, footer, wide }) {
+const openDialogs = [];
+
+// Keyboard behavior every dialog needs: Escape closes the top one (saving the text box
+// you're in first), Tab stays inside, and focus goes back to where it was afterwards.
+function useDialog(onClose) {
+  const ref = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const [opener] = useState(() => document.activeElement);
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const el = ref.current;
+    openDialogs.push(el);
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (openDialogs[openDialogs.length - 1] !== el) return;
+      if (e.key === 'Escape') {
+        if (el.contains(document.activeElement)) document.activeElement.blur();
+        close.current();
+      } else if (e.key === 'Tab') {
+        const stops = [...el.querySelectorAll('a[href], button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+        if (!stops.length) return;
+        const first = stops[0], last = stops[stops.length - 1];
+        const outside = !el.contains(document.activeElement);
+        if (e.shiftKey && (outside || document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (outside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      openDialogs.splice(openDialogs.indexOf(el), 1);
+      if (opener && opener.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
+    };
+  }, []);
+  return ref;
+}
+
+// `guard` is for forms that only save when you press the button: closing them
+// after typing asks first, so a stray click can't throw your work away.
+export function Modal({ title, subtitle, onClose, children, footer, wide, guard }) {
+  const typed = useRef(false);
+  const tryClose = () => {
+    if (guard && typed.current && !window.confirm('Close without saving what you typed?')) return;
+    onClose();
+  };
+  const ref = useDialog(tryClose);
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && tryClose()} onInput={() => { typed.current = true; }}>
+      <div ref={ref} tabIndex={-1} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <div>
             <h2>{title}</h2>
             {subtitle && <p className="muted small" style={{ marginTop: 4 }}>{subtitle}</p>}
           </div>
-          <button className="btn ghost icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          <button className="btn ghost icon" onClick={tryClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -67,16 +135,12 @@ export function Modal({ title, subtitle, onClose, children, footer, wide }) {
   );
 }
 
-export function Drawer({ onClose, children, label }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+export function Drawer({ onClose, children, label, sheet }) {
+  const ref = useDialog(onClose);
   return (
     <>
       <div className="drawer-wrap" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-label={label}>{children}</aside>
+      <aside ref={ref} tabIndex={-1} className={`drawer ${sheet ? 'sheet' : ''}`} aria-modal="true" role="dialog" aria-label={label}>{children}</aside>
     </>
   );
 }

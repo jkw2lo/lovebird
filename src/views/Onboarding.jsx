@@ -3,25 +3,24 @@ import { ArrowRight, ArrowLeft, Bird } from 'lucide-react';
 import { update, useAppState } from '../lib/store.js';
 import { Field, MoneyInput, go } from '../components/ui.jsx';
 import MagpieImport from '../components/MagpieImport.jsx';
+import { StylePicker, PriorityPicker } from '../components/WeddingDetails.jsx';
+import { VENUE_CITIES } from '../data/venues.js';
 import { money } from '../lib/util.js';
 
-export const STYLES = ['Classic', 'Modern', 'Romantic', 'Rustic', 'Garden', 'Boho', 'Black tie', 'Beach', 'Intimate', 'Big party', 'Cultural traditions', 'Destination'];
-export const PRIORITIES = ['Food & drink', 'Photos & video', 'Music & dancing', 'The venue', 'Outfits', 'Flowers & decor', 'Guest experience', 'Keeping costs down'];
 
 export default function Onboarding() {
   const state = useAppState();
   const w = state.wedding;
   const [step, setStep] = useState(0);
   const set = (patch) => update((s) => { Object.assign(s.wedding, patch); });
-  const styles = w.style ? w.style.split(', ') : [];
-  const toggleStyle = (st) => set({ style: (styles.includes(st) ? styles.filter((x) => x !== st) : [...styles, st]).join(', ') });
-  const togglePriority = (p) => set({ priorities: w.priorities.includes(p) ? w.priorities.filter((x) => x !== p) : w.priorities.length >= 3 ? w.priorities : [...w.priorities, p] });
+  const [budgetSet, setBudgetSet] = useState(false);
 
   const finish = () => {
     update((s) => {
       s.onboarded = true;
+      s.startedAt = Date.now();
       s.tasks.vision = { ...(s.tasks.vision || {}), done: !!(w.style || w.priorities.length) };
-      if (w.budget) s.tasks.budget = { ...(s.tasks.budget || {}), done: true };
+      if (budgetSet && s.wedding.budget) s.tasks.budget = { ...(s.tasks.budget || {}), done: true };
     });
     go('');
   };
@@ -49,6 +48,10 @@ export default function Onboarding() {
             </Field>
           )}
           <Field label="Where?" hint="City, region, or 'not sure yet'."><input className="input" value={w.city} onChange={(e) => set({ city: e.target.value })} placeholder="e.g. Hudson Valley, NY" /></Field>
+          <div className="row wrap" style={{ gap: 6, marginTop: -4 }}>
+            <span className="tiny muted">We have researched venues in:</span>
+            {VENUE_CITIES.map((c) => <button key={c.label} type="button" className={`chip ${w.city === c.label ? 'on' : ''}`} onClick={() => set({ city: c.label })}>{c.label}</button>)}
+          </div>
         </div>
       ),
     },
@@ -60,8 +63,8 @@ export default function Onboarding() {
           <Field label={`About how many guests? ${w.guestEstimate}`}>
             <input type="range" min="10" max="350" step="5" value={w.guestEstimate} onChange={(e) => set({ guestEstimate: Number(e.target.value) })} />
           </Field>
-          <Field label="Total budget" hint={`${w.budget && w.guestEstimate ? `That's about ${money(w.budget / w.guestEstimate)} per guest. ` : ''}Not sure yet? Put a rough number; the plan's first steps include a budget builder that walks you through it.`}>
-            <MoneyInput value={w.budget} onChange={(v) => set({ budget: v || 0 })} />
+          <Field label="Total budget" hint={`${w.budget && w.guestEstimate ? `That's about ${money(w.budget / w.guestEstimate)} per guest. ` : ''}Not sure yet? Leave this as it is; an early step in your plan works it out with you.`}>
+            <MoneyInput value={w.budget} onChange={(v) => { set({ budget: v || 0 }); setBudgetSet(!!v); }} />
           </Field>
         </div>
       ),
@@ -71,15 +74,8 @@ export default function Onboarding() {
       lede: 'Pick any words that fit, and up to three things that matter most to you both. Your planner uses these to weigh advice.',
       body: (
         <div className="stack loose">
-          <div className="choice-grid">
-            {STYLES.map((st) => <button key={st} type="button" className={`chip ${styles.includes(st) ? 'on' : ''}`} onClick={() => toggleStyle(st)}>{st}</button>)}
-          </div>
-          <div className="stack tight">
-            <div className="label">Top priorities ({w.priorities.length}/3)</div>
-            <div className="choice-grid">
-              {PRIORITIES.map((p) => <button key={p} type="button" className={`chip ${w.priorities.includes(p) ? 'on' : ''}`} onClick={() => togglePriority(p)}>{p}</button>)}
-            </div>
-          </div>
+          <StylePicker />
+          <PriorityPicker />
         </div>
       ),
     },
@@ -94,25 +90,25 @@ export default function Onboarding() {
 
   return (
     <div className="onboard">
-      <div className="card">
+      <form className="card" onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); if (last) finish(); else setStep(step + 1); }}>
         <div className="row" style={{ marginBottom: 18, gap: 8 }}>
           <span className="brand-mark"><Bird size={17} /></span>
           <span className="brand-name">Lovebird</span>
         </div>
-        <div className="steps">{steps.map((_, i) => <span key={i} className={i <= step ? 'on' : ''} />)}</div>
+        <div className="steps" role="img" aria-label={`Step ${step + 1} of ${steps.length}`}>{steps.map((_, i) => <span key={i} className={i <= step ? 'on' : ''} />)}</div>
         <h1>{s.title}</h1>
         <p className="ink2" style={{ marginBottom: 22 }}>{s.lede}</p>
         {s.body}
         <div className="row between" style={{ marginTop: 28 }}>
-          {step > 0 ? <button className="btn ghost" onClick={() => setStep(step - 1)}><ArrowLeft size={16} /> Back</button> : <span />}
+          {step > 0 ? <button type="button" className="btn ghost" onClick={() => setStep(step - 1)}><ArrowLeft size={16} /> Back</button> : <span />}
           <div className="row">
-            {step > 0 && !last && <button className="btn ghost" onClick={() => setStep(step + 1)}>Skip</button>}
-            <button className="btn primary" onClick={() => (last ? finish() : setStep(step + 1))}>
+            {step > 0 && !last && <button type="button" className="btn ghost" onClick={finish}>Finish later</button>}
+            <button className="btn primary">
               {last ? 'Open my planner' : 'Continue'} <ArrowRight size={16} />
             </button>
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORY_BY_KEY } from '../data/categories.js';
-import { allTasks, taskStatus, budgetSummary, guestStats, vendorCost, coupleName, daysToGo, currentPhase, upcomingPayments } from './derive.js';
+import { allTasks, taskStatus, budgetSummary, guestStats, vendorCost, coupleName, daysToGo, currentPhase, phaseWhen, upcomingPayments } from './derive.js';
 import { fmtDate, dayString, today } from './util.js';
 
 export { MODELS } from './models.js';
@@ -63,7 +63,7 @@ export function planSnapshot(state) {
   if (w.notes) lines.push(`Notes: ${w.notes}`);
 
   const phase = currentPhase(state);
-  lines.push('', `Current phase: ${phase.label} (${phase.when})`);
+  lines.push('', `Current phase: ${phase.label} (${phaseWhen(state, phase)})`);
   const tasks = allTasks(state).map((t) => ({ t, s: taskStatus(state, t) }));
   const open = tasks.filter((x) => !x.s.done && !x.s.skipped).slice(0, 12);
   lines.push('Next open steps:');
@@ -78,6 +78,8 @@ export function planSnapshot(state) {
     const cost = vendorCost(v);
     const bits = [cat ? cat.label : v.category, v.status];
     if (v.availability !== 'unknown') bits.push(`availability: ${v.availability}${v.availability === 'hold' && v.holdUntil ? ` until ${v.holdUntil}` : ''}`);
+    if (v.status === 'contacted' && v.contactedOn) bits.push(v.repliedOn ? `replied ${v.repliedOn}` : `no reply since ${v.contactedOn}`);
+    for (const x of v.visits || []) if (x.on && !x.done) bits.push(`${x.kind} on ${x.on}${x.time ? ` at ${x.time}` : ''}`);
     if (cost) bits.push(`quote $${cost.toLocaleString()}`);
     else if (v.startingPrice) bits.push(`listed ${v.startingPrice}`);
     if (v.rating) bits.push(`${v.rating}/5`);

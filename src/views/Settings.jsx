@@ -5,7 +5,7 @@ import { MODELS } from '../lib/models.js';
 import { exportBackup, importBackup, resetEverything } from '../lib/backup.js';
 import { PageHead, Field, Text, MoneyInput, toast } from '../components/ui.jsx';
 import MagpieImport from '../components/MagpieImport.jsx';
-import { STYLES, PRIORITIES } from './Onboarding.jsx';
+import { StylePicker, PriorityPicker } from '../components/WeddingDetails.jsx';
 import { HOBBIES } from '../data/extras.js';
 import { fmtDate, HAS_SERVER } from '../lib/util.js';
 
@@ -14,7 +14,6 @@ export default function Settings() {
   const w = state.wedding;
   const set = (patch) => update((s) => { Object.assign(s.wedding, patch); });
   const [status, setStatus] = useState('');
-  const styles = w.style ? w.style.split(', ').filter(Boolean) : [];
 
   return (
     <div className="stack loose" style={{ maxWidth: 820 }}>
@@ -33,12 +32,9 @@ export default function Settings() {
         </div>
         <div className="stack tight">
           <span className="label">Style</span>
-          <div className="choice-grid">{STYLES.map((st) => <button key={st} type="button" className={`chip ${styles.includes(st) ? 'on' : ''}`} onClick={() => set({ style: (styles.includes(st) ? styles.filter((x) => x !== st) : [...styles, st]).join(', ') })}>{st}</button>)}</div>
+          <StylePicker />
         </div>
-        <div className="stack tight">
-          <span className="label">Top priorities (up to 3)</span>
-          <div className="choice-grid">{PRIORITIES.map((p) => <button key={p} type="button" className={`chip ${w.priorities.includes(p) ? 'on' : ''}`} onClick={() => set({ priorities: w.priorities.includes(p) ? w.priorities.filter((x) => x !== p) : w.priorities.length >= 3 ? w.priorities : [...w.priorities, p] })}>{p}</button>)}</div>
-        </div>
+        <PriorityPicker />
         <div className="stack tight">
           <span className="label">Your hobbies (for extras ideas)</span>
           <div className="choice-grid">{HOBBIES.map((h) => { const on = (w.hobbies || []).includes(h.key); return <button key={h.key} type="button" className={`chip ${on ? 'on' : ''}`} onClick={() => set({ hobbies: on ? w.hobbies.filter((x) => x !== h.key) : [...(w.hobbies || []), h.key] })}>{h.emoji} {h.label}</button>; })}</div>

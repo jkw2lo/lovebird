@@ -1,18 +1,21 @@
-import { ArrowRight, CalendarHeart, Handshake, Wallet, Users, AlertCircle, Hourglass, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarHeart, Handshake, Wallet, Users, AlertCircle, Hourglass, Check } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
-import { focusTasks, taskStatus, overallProgress, currentPhase, budgetSummary, guestStats, upcomingPayments, coupleName, daysToGo, bookedVendor, chosenQuote } from '../lib/derive.js';
-import { CATEGORIES, CATEGORY_BY_KEY } from '../data/categories.js';
-import { fmtDate, money, relDays, parseDay, today, daysBetween, plural } from '../lib/util.js';
-import { Photo, Bar, go } from '../components/ui.jsx';
-import { TaskLink } from './Plan.jsx';
-import { openAssistant } from '../components/Assistant.jsx';
+import { focusTasks, nextStep, phaseWhen, taskStatus, overallProgress, currentPhase, budgetSummary, guestStats, upcomingPayments, coupleName, daysToGo, bookedVendor, chosenQuote } from '../lib/derive.js';
+import { CATEGORIES } from '../data/categories.js';
+import { fmtDate, money, relDays, parseDay, today, daysBetween, dayString, plural } from '../lib/util.js';
+import { Photo, Bar, toast } from '../components/ui.jsx';
+import { completeStep } from '../lib/actions.js';
+import { VendorAgenda } from '../components/VendorContact.jsx';
+import TaskLink, { hasLink } from '../components/TaskLink.jsx';
+import { openDetails } from '../components/WeddingDetails.jsx';
 
 export default function Home() {
   const state = useAppState();
   const w = state.wedding;
   const dtg = daysToGo(state);
   const phase = currentPhase(state);
-  const focus = focusTasks(state, 5);
+  const next = nextStep(state);
+  const focus = focusTasks(state, 5).filter((t) => !next || t.id !== next.id).slice(0, 4);
   const progress = overallProgress(state);
   const budget = budgetSummary(state);
   const guests = guestStats(state);
@@ -45,25 +48,15 @@ export default function Home() {
           <div className="eyebrow tiny muted" style={{ fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Your wedding</div>
           <h1>{coupleName(state)}</h1>
           <div className="date">{w.date ? fmtDate(w.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : w.dateIdeas ? `Thinking ${w.dateIdeas}` : 'No date yet'}{w.city ? ` · ${w.city}` : ''}</div>
-          {dtg !== null ? (
-            <div className="countdown"><span className="n num">{Math.max(dtg, 0)}</span><span className="ink2">{dtg === 1 ? 'day to go' : dtg >= 0 ? 'days to go' : ''}</span></div>
+          {dtg !== null && dtg < 0 ? (
+            <div className="countdown"><span className="n" style={{ fontSize: 40 }}>Married!</span></div>
+          ) : dtg !== null ? (
+            <div className="countdown"><span className="n num">{dtg}</span><span className="ink2">{dtg === 1 ? 'day to go' : 'days to go'}</span></div>
           ) : (
-            <div style={{ marginTop: 18 }}><a className="btn sm" href="#/settings"><CalendarHeart size={15} /> Set your date</a></div>
+            <div style={{ marginTop: 18 }}><button className="btn sm" onClick={() => openDetails('date')}><CalendarHeart size={15} /> Set your date</button></div>
           )}
         </div>
-        <div className="card pad stack">
-          <div className="row between">
-            <span className="tiny muted" style={{ fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Where you are</span>
-            <span className="chip">{phase.when}</span>
-          </div>
-          <h2>{phase.label}</h2>
-          <p className="ink2">{phase.intro}</p>
-          <div>
-            <div className="row between small" style={{ marginBottom: 5 }}><span className="muted">Whole plan</span><span className="num">{progress.done} of {progress.total} steps</span></div>
-            <Bar committed={progress.done} paid={progress.done} total={progress.total} />
-          </div>
-          <button className="btn sm ghost" style={{ alignSelf: 'flex-start', marginLeft: -10 }} onClick={() => openAssistant('What should we focus on right now?')}><Sparkles size={15} /> Ask your planner what to focus on</button>
-        </div>
+        <NextStep task={next} state={state} phase={phase} progress={progress} />
       </section>
 
       {nudges.length > 0 && (
@@ -76,14 +69,16 @@ export default function Home() {
         </section>
       )}
 
+      <VendorAgenda />
+
       <section className="grid split">
         <div className="card">
           <div className="card-head">
-            <h2>Up next</h2>
+            <h2>After that</h2>
             <a className="btn sm ghost" href="#/plan">Full plan <ArrowRight size={15} /></a>
           </div>
           <div className="card-body">
-            {focus.length === 0 ? <p className="muted">Everything is done. Enjoy it!</p> : focus.map((t) => <FocusItem key={t.id} task={t} state={state} />)}
+            {focus.length === 0 ? <p className="muted">Nothing else is waiting.</p> : focus.map((t) => <FocusItem key={t.id} task={t} state={state} />)}
           </div>
         </div>
 
@@ -149,7 +144,7 @@ export default function Home() {
                       <div className={`tiny ${p.daysLeft < 0 ? '' : 'muted'}`} style={p.daysLeft < 0 ? { color: 'var(--danger)' } : null}>{fmtDate(p.due)} · {relDays(p.daysLeft)}</div>
                     </div>
                     <span className="num" style={{ fontWeight: 600 }}>{money(p.amount)}</span>
-                    <button className="btn sm" onClick={() => update((s) => { const x = s.payments.find((y) => y.id === p.id); x.paid = true; x.paidOn = new Date().toISOString().slice(0, 10); })}>Paid</button>
+                    <button className="btn sm" onClick={() => markPaid(p)}>Mark paid</button>
                   </div>
                 ))}
               </div>
@@ -175,21 +170,66 @@ export default function Home() {
   );
 }
 
+function markPaid(p) {
+  const set = (patch) => update((s) => { const x = s.payments.find((y) => y.id === p.id); if (x) Object.assign(x, patch); });
+  set({ paid: true, paidOn: dayString(today()) });
+  toast(`${money(p.amount)} marked as paid`, { label: 'Undo', run: () => set({ paid: false, paidOn: '' }) });
+}
+
+function dueLabel(s) {
+  if (!s.due) return null;
+  return <span title={`Suggested by ${fmtDate(s.due)}`} className={`due ${s.daysLeft < 0 ? 'overdue' : s.daysLeft < 21 ? 'soon' : ''}`}>{s.daysLeft < 0 ? 'Catch up' : `By ${fmtDate(s.due, { month: 'short', day: 'numeric' })}`}</span>;
+}
+
+// How far along a vendor step is, so you can see it moving before it's done.
+function vendorProgress(state, task) {
+  if (!task.books) return null;
+  const options = state.vendors.filter((v) => v.category === task.books && v.status !== 'passed');
+  const quoted = options.filter((v) => chosenQuote(v));
+  return options.length ? `${plural(options.length, 'option')} saved${quoted.length ? `, ${quoted.length} with quotes` : ''}` : null;
+}
+
+// The one thing to do now, big enough that you don't have to choose from a list.
+function NextStep({ task, state, phase, progress }) {
+  const s = task && taskStatus(state, task);
+  const sofar = task && vendorProgress(state, task);
+  return (
+    <div className="card pad stack next-step">
+      <div className="row between">
+        <span className="tiny" style={{ color: 'var(--accent)', fontWeight: 650, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Your next step</span>
+        {task && dueLabel(s)}
+      </div>
+      {task ? (
+        <>
+          <h2><a href={`#/plan/${task.id}`}>{task.title}</a></h2>
+          <p className="ink2">{task.why}</p>
+          {sofar && <p className="small muted">{sofar}</p>}
+          <div className="row wrap">
+            {hasLink(task) ? <TaskLink task={task} primary /> : <a className="btn primary" href={`#/plan/${task.id}`}>See how <ArrowRight size={14} /></a>}
+            <button className="btn ghost" onClick={() => completeStep(task)}><Check size={15} /> Already done</button>
+          </div>
+        </>
+      ) : <><h2>That's everything</h2><p className="ink2">Every step in your plan is done. Enjoy it!</p></>}
+      <div style={{ marginTop: 'auto', paddingTop: 6 }}>
+        <div className="row between small" style={{ marginBottom: 5 }}><span className="muted">{phase.label} · {phaseWhen(state, phase)}</span><span className="num">{progress.done} of {progress.total} steps</span></div>
+        <Bar committed={progress.done} paid={progress.done} total={progress.total} />
+      </div>
+    </div>
+  );
+}
+
 function FocusItem({ task, state }) {
   const s = taskStatus(state, task);
-  const cat = task.category && CATEGORY_BY_KEY[task.category];
-  const options = cat ? state.vendors.filter((v) => v.category === cat.key && v.status !== 'passed') : [];
-  const quoted = options.filter((v) => chosenQuote(v));
+  const sofar = vendorProgress(state, task);
   return (
     <div className="focus-item">
-      <input type="checkbox" className="check" checked={s.done} onChange={() => update((st) => { st.tasks[task.id] = { ...(st.tasks[task.id] || {}), done: !s.done, doneAt: Date.now() }; })} aria-label={`Mark "${task.title}" done`} />
+      <input type="checkbox" className="check" checked={s.done} onChange={() => completeStep(task)} aria-label={`Mark "${task.title}" done`} />
       <div className="grow stack tight" style={{ gap: 3 }}>
         <div className="row between top">
-          <a className="title" href={`#/plan/${task.id}`}>{task.title}</a>
-          {s.due && <span title={`Suggested by ${fmtDate(s.due)}`} className={`due ${s.daysLeft < 0 ? 'overdue' : s.daysLeft < 21 ? 'soon' : ''}`}>{s.daysLeft < 0 ? 'Catch up' : `By ${fmtDate(s.due, { month: 'short', day: 'numeric' })}`}</span>}
+          <a className="title" href={`#/plan/${task.id}`}>{task.title}{task.optional && <span className="muted" style={{ fontWeight: 500 }}> (optional)</span>}</a>
+          {dueLabel(s)}
         </div>
-        <p className="small ink2">{task.why}</p>
-        {cat && options.length > 0 && <p className="tiny muted">{plural(options.length, 'option')} saved{quoted.length ? `, ${quoted.length} with quotes` : ''}</p>}
+        {sofar && <p className="tiny muted">{sofar}</p>}
         <div style={{ marginTop: 4 }}><TaskLink task={task} small /></div>
       </div>
     </div>

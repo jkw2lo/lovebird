@@ -1,10 +1,13 @@
-import { House, ListChecks, Handshake, Wallet, Users, LayoutGrid, Bookmark, Clock, Settings as Gear, Bird, Plus, PartyPopper, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { House, ListChecks, Handshake, Wallet, Users, LayoutGrid, Bookmark, Clock, Settings as Gear, Bird, Plus, PartyPopper, CheckCircle2, AlertTriangle, Loader2, Ellipsis } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useAppState, useSaveStatus } from './lib/store.js';
-import { useRoute, Toaster } from './components/ui.jsx';
+import { useRoute, useScrollMemory, Toaster, Drawer } from './components/ui.jsx';
 import { allTasks, taskStatus, coupleName, daysToGo } from './lib/derive.js';
 import { fmtDate, HAS_SERVER } from './lib/util.js';
 import Assistant from './components/Assistant.jsx';
 import QuickAdd, { openQuickAdd } from './components/QuickAdd.jsx';
+import StepBar from './components/StepBar.jsx';
+import WeddingDetails from './components/WeddingDetails.jsx';
 import { Celebrations, Milestones } from './components/Celebrate.jsx';
 import Onboarding from './views/Onboarding.jsx';
 import Home from './views/Home.jsx';
@@ -20,17 +23,29 @@ import DayOf from './views/DayOf.jsx';
 import Settings from './views/Settings.jsx';
 import Extras from './views/Extras.jsx';
 
+// Grouped by what you're doing: following the plan, choosing, keeping track, the day itself.
 const NAV = [
-  { path: '', label: 'Today', short: 'Today', icon: House },
-  { path: 'plan', label: 'Plan', short: 'Plan', icon: ListChecks },
-  { path: 'vendors', label: 'Vendors', short: 'Vendors', icon: Handshake },
-  { path: 'budget', label: 'Budget', short: 'Budget', icon: Wallet },
-  { path: 'guests', label: 'Guests', short: 'Guests', icon: Users },
-  { path: 'seating', label: 'Seating', short: 'Seating', icon: LayoutGrid },
-  { path: 'saves', label: 'Saves', short: 'Saves', icon: Bookmark },
-  { path: 'extras', label: 'Extras', short: 'Extras', icon: PartyPopper },
-  { path: 'dayof', label: 'Day-of timeline', short: 'Day-of', icon: Clock },
+  { items: [
+    { path: '', label: 'Today', icon: House },
+    { path: 'plan', label: 'Plan', icon: ListChecks },
+  ] },
+  { label: 'Choose', items: [
+    { path: 'vendors', label: 'Vendors', icon: Handshake },
+    { path: 'saves', label: 'Saves', icon: Bookmark },
+    { path: 'extras', label: 'Extras', icon: PartyPopper },
+  ] },
+  { label: 'Keep track', items: [
+    { path: 'budget', label: 'Budget', icon: Wallet },
+    { path: 'guests', label: 'Guests', icon: Users },
+  ] },
+  { label: 'The day', items: [
+    { path: 'seating', label: 'Seating', icon: LayoutGrid },
+    { path: 'dayof', label: 'Day-of timeline', icon: Clock },
+  ] },
 ];
+const PAGES = [...NAV.flatMap((g) => g.items), { path: 'settings', label: 'Settings', icon: Gear }];
+// On a phone these get a tab; the rest are under More.
+const TABS = ['', 'plan', 'vendors', 'budget', 'guests'];
 
 function routeView(parts, query) {
   const [a, b] = parts;
@@ -53,11 +68,15 @@ function routeView(parts, query) {
 export default function App() {
   const state = useAppState();
   const { parts, query } = useRoute();
+  const [more, setMore] = useState(false);
+  useScrollMemory();
+  const section = parts[0] === 'vendor' ? 'vendors' : parts[0] || '';
+  const page = PAGES.find((p) => p.path === section);
+  useEffect(() => { document.title = page && page.path && state.onboarded ? `${page.label} · Lovebird` : 'Lovebird'; }, [page, state.onboarded]);
 
   if (!state.onboarded) return <><Onboarding /><Celebrations /><Toaster /></>;
 
-  const section = parts[0] === 'vendor' ? 'vendors' : parts[0] || '';
-  const overdue = allTasks(state).filter((t) => { const s = taskStatus(state, t); return !s.done && !s.skipped && s.daysLeft !== null && s.daysLeft < 0; }).length;
+  const overdue = allTasks(state).filter((t) => { const s = taskStatus(state, t); return !t.optional && !s.done && !s.skipped && s.daysLeft !== null && s.daysLeft < 0; }).length;
   const dtg = daysToGo(state);
 
   return (
@@ -77,11 +96,16 @@ export default function App() {
           <Plus size={17} /> Add something <kbd className="kbd">N</kbd>
         </button>
         <nav className="nav">
-          {NAV.map((item) => (
-            <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''}>
-              <item.icon size={17} /> {item.label}
-              {item.path === 'plan' && overdue > 0 && <span className="badge" title={`${overdue} to catch up on`}>{overdue}</span>}
-            </a>
+          {NAV.map((group, i) => (
+            <div key={i} className="nav-group">
+              {group.label && <div className="nav-label">{group.label}</div>}
+              {group.items.map((item) => (
+                <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''} aria-current={section === item.path ? 'page' : undefined}>
+                  <item.icon size={17} /> {item.label}
+                  {item.path === 'plan' && overdue > 0 && <span className="badge" title={`${overdue} to catch up on`}>{overdue}</span>}
+                </a>
+              ))}
+            </div>
           ))}
           <div className="nav-sep" />
           <a href="#/settings" className={section === 'settings' ? 'active' : ''}><Gear size={17} /> Settings</a>
@@ -94,23 +118,33 @@ export default function App() {
           <a className="brand" href="#/"><span className="brand-mark"><Bird size={15} /></span><span className="brand-name">Lovebird</span></a>
           <span className="grow" />
           <button className="btn primary icon" aria-label="Add something" onClick={() => openQuickAdd()}><Plus size={19} /></button>
-          <a href="#/extras" className="btn ghost icon" aria-label="Extras"><PartyPopper size={19} /></a>
-          <a href="#/dayof" className="btn ghost icon" aria-label="Day-of timeline"><Clock size={19} /></a>
-          <a href="#/settings" className="btn ghost icon" aria-label="Settings"><Gear size={19} /></a>
         </header>
+        <StepBar section={section} />
         {routeView(parts, query)}
       </main>
 
-      <nav className="mobile-nav">
-        {NAV.slice(0, 7).map((item) => (
-          <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''}>
-            <item.icon size={19} /> {item.short}
+      <nav className="mobile-nav" aria-label="Main">
+        {TABS.map((path) => PAGES.find((p) => p.path === path)).map((item) => (
+          <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''} aria-current={section === item.path ? 'page' : undefined}>
+            <item.icon size={20} /> {item.label}
           </a>
         ))}
+        <button className={TABS.includes(section) ? '' : 'active'} onClick={() => setMore(true)} aria-haspopup="dialog"><Ellipsis size={20} /> More</button>
       </nav>
+      {more && (
+        <Drawer label="More pages" sheet onClose={() => setMore(false)}>
+          <nav className="nav more-nav">
+            {PAGES.filter((p) => !TABS.includes(p.path)).map((item) => (
+              <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''} onClick={() => setMore(false)}><item.icon size={20} /> {item.label}</a>
+            ))}
+          </nav>
+          <SaveStatus />
+        </Drawer>
+      )}
 
       <Assistant />
       <QuickAdd />
+      <WeddingDetails />
       <Milestones />
       <Celebrations />
       <Toaster />

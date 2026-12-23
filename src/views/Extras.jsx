@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Heart, Check, ExternalLink, Sparkles, ArrowRight, Hammer } from 'lucide-react';
+import { Heart, Check, ExternalLink, ArrowRight, Hammer } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { EXTRAS, EXTRA_GROUPS, HOBBIES, extraEstimate } from '../data/extras.js';
 import { newVendor } from '../lib/magpie.js';
 import { money, newId } from '../lib/util.js';
 import { PageHead, go, toast } from '../components/ui.jsx';
-import { openAssistant } from '../components/Assistant.jsx';
+import AskButton from '../components/AskButton.jsx';
 
 // Ideas for the extras that make a wedding feel like yours: food stations,
 // games, keepsakes, traditions, and ideas built around your hobbies.
@@ -78,7 +78,7 @@ export default function Extras() {
     <div className="stack loose">
       <PageHead eyebrow="Extras & experiences" title="The things guests remember"
         lede="Food stations, games, keepsakes, traditions, and ideas built around your hobbies. Things you hire become vendors you can get quotes for; things you make yourself become steps in your plan.">
-        <button className="btn ghost" onClick={() => openAssistant(`Suggest two or three extras or experiences that would suit our wedding for about ${guests} guests${hobbies.length ? `, especially ideas that use our hobbies (${hobbies.map((h) => HOBBIES.find((x) => x.key === h)?.label).join(', ')})` : ''}, and roughly what they'd cost.`)}><Sparkles size={15} /> Ask your planner</button>
+        <AskButton prompt={`Suggest two or three extras or experiences that would suit our wedding for about ${guests} guests${hobbies.length ? `, especially ideas that use our hobbies (${hobbies.map((h) => HOBBIES.find((x) => x.key === h)?.label).join(', ')})` : ''}, and roughly what they'd cost.`} />
       </PageHead>
 
       <section className="card pad stack" style={{ gap: 10 }}>

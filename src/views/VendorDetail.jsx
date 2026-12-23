@@ -6,11 +6,10 @@ import { CATEGORIES, CATEGORY_BY_KEY, VENDOR_STATUSES, AVAILABILITY } from '../d
 import { chosenQuote, bookedVendor } from '../lib/derive.js';
 import { money, fmtDate, newId, hostOf, normalizeUrl, addDays, parseDay, dayString, today } from '../lib/util.js';
 import { Field, Text, MoneyInput, Stars, Photo, Modal, Empty, go, toast } from '../components/ui.jsx';
+import EmailModal from '../components/EmailModal.jsx';
+import { ContactCard } from '../components/VendorContact.jsx';
+import { deletePayment, reachedOut, removeItems, setVendor, unbook } from '../lib/actions.js';
 import { keepFile } from '../lib/links.js';
-
-function setVendor(id, patch) {
-  update((s) => { const v = s.vendors.find((x) => x.id === id); if (v) Object.assign(v, typeof patch === 'function' ? patch(v) : patch); });
-}
 
 export default function VendorDetail({ id, query }) {
   const state = useAppState();
@@ -18,19 +17,23 @@ export default function VendorDetail({ id, query }) {
   const [booking, setBooking] = useState(false);
   const [reading, setReading] = useState(false);
   const [interviewing, setInterviewing] = useState(false);
+  const [writing, setWriting] = useState(false);
 
   // Arriving from "Log a quote" or "Start a call" opens that straight away.
   useEffect(() => {
     if (!query) return;
     if (query.get('quote')) setReading(true);
     if (query.get('talk')) setInterviewing(true);
-    if (query.get('quote') || query.get('talk')) history.replaceState(null, '', `#/vendor/${id}`);
+    if (query.get('email')) setWriting(true);
+    if (query.get('quote') || query.get('talk') || query.get('email')) history.replaceState(null, '', `#/vendor/${id}`);
   }, [id, query && query.toString()]);
   if (!v) return <Empty emoji="🤷" title="That vendor is gone" action={<a className="btn" href="#/vendors">Back to vendors</a>} />;
   const cat = CATEGORY_BY_KEY[v.category];
   const set = (patch) => setVendor(v.id, patch);
   const statusIndex = VENDOR_STATUSES.findIndex((s) => s.key === v.status);
   const otherBooked = bookedVendor(state, v.category);
+  // Before they've answered, writing to them starts from a draft.
+  const drafting = v.status === 'idea' || (v.status === 'contacted' && !v.repliedOn);
 
   const remove = () => {
     const snapshot = { ...v };
@@ -64,7 +67,7 @@ export default function VendorDetail({ id, query }) {
                 {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
               </select>
               {v.website && <a className="btn sm" href={normalizeUrl(v.website)} target="_blank" rel="noreferrer"><ExternalLink size={14} /> {hostOf(normalizeUrl(v.website)) || 'Website'}</a>}
-              {v.email && <a className="btn sm" href={`mailto:${v.email}`}><Mail size={14} /> Email</a>}
+              {v.email && !drafting && <a className="btn sm" href={`mailto:${v.email}`}><Mail size={14} /> Email</a>}
               {v.phone && <a className="btn sm" href={`tel:${v.phone}`}><Phone size={14} /> Call</a>}
               <Stars value={v.rating} onChange={(rating) => set({ rating })} size={17} />
             </div>
@@ -73,17 +76,16 @@ export default function VendorDetail({ id, query }) {
               {VENDOR_STATUSES.map((s, i) => (
                 <button key={s.key} title={s.hint} role="radio" aria-checked={v.status === s.key}
                   className={`${v.status === s.key ? 'on' : ''} ${s.key === 'passed' ? 'passed' : ''} ${i < statusIndex && v.status !== 'passed' && s.key !== 'passed' ? 'past' : ''}`}
-                  onClick={() => (s.key === 'booked' && v.status !== 'booked' ? setBooking(true) : set({ status: s.key }))}>
+                  onClick={() => { if (s.key === v.status) return; if (s.key === 'booked') setBooking(true); else if (v.status === 'booked') unbook(v, s.key); else if (s.key === 'contacted' && !v.contactedOn) reachedOut(v); else set({ status: s.key }); }}>
                   {s.label}
                 </button>
               ))}
             </div>
             {v.status === 'booked' ? (
-              <div className="callout green"><CheckCircle2 size={18} style={{ color: 'var(--accent-2)' }} /><div className="grow">Booked{chosenQuote(v) ? ` for ${money(chosenQuote(v).total)}` : ''}. It counts toward your budget, and the matching step in your plan is checked off.</div><button className="btn sm ghost" onClick={() => set({ status: 'quoted' })}><Undo2 size={14} /> Unbook</button></div>
-            ) : otherBooked && otherBooked.id !== v.id ? (
-              <p className="small muted">You've already booked <a href={`#/vendor/${otherBooked.id}`}>{otherBooked.name}</a> for this.</p>
+              <div className="callout green"><CheckCircle2 size={18} style={{ color: 'var(--accent-2)' }} /><div className="grow">Booked{chosenQuote(v) ? ` for ${money(chosenQuote(v).total)}` : ''}. It counts toward your budget, and the matching step in your plan is checked off.</div><button className="btn sm ghost" onClick={() => unbook(v)}><Undo2 size={14} /> Unbook</button></div>
             ) : (
               <div className="row wrap">
+                {otherBooked && <p className="small muted" style={{ width: '100%' }}>You've already booked <a href={`#/vendor/${otherBooked.id}`}>{otherBooked.name}</a> {v.category === 'extras' ? 'too. You can book as many extras as you like.' : 'for this.'}</p>}
                 <button className="btn" onClick={() => setInterviewing(true)}><MessagesSquare size={16} /> On a call or tour? Start here</button>
                 <button className="btn primary" onClick={() => setBooking(true)}><CheckCircle2 size={16} /> Book them</button>
               </div>
@@ -94,6 +96,7 @@ export default function VendorDetail({ id, query }) {
 
       <div className="grid two" style={{ alignItems: 'start' }}>
         <div className="stack">
+          <ContactCard vendor={v} onTalk={() => setInterviewing(true)} onWrite={() => setWriting(true)} />
           <section className="card pad stack">
             <div className="row between"><h3>Your date</h3></div>
             <div className="grid two">
@@ -169,6 +172,7 @@ export default function VendorDetail({ id, query }) {
 
       {booking && <BookModal vendor={v} onClose={() => setBooking(false)} />}
       {reading && <ReadQuoteModal vendor={v} cat={cat} onClose={() => setReading(false)} />}
+      {writing && <EmailModal vendor={v} onClose={() => setWriting(false)} />}
       {interviewing && <Interview vendor={v} weddingDate={state.wedding.date} onClose={() => setInterviewing(false)} />}
     </div>
   );
@@ -187,7 +191,7 @@ function QuoteEditor({ vendor, quote: q, cat }) {
         <Text className="input bare" style={{ fontWeight: 650, fontSize: 15 }} value={q.label} onChange={(label) => setQ({ label })} placeholder="Package name" />
         <div className="row" style={{ gap: 4 }}>
           {vendor.quotes.length > 1 && (chosen ? <span className="chip green">Comparing this one</span> : <button className="btn sm ghost" onClick={() => setVendor(vendor.id, { chosenQuoteId: q.id })}>Use this one</button>)}
-          <button className="btn sm ghost icon" aria-label="Delete quote" onClick={() => setVendor(vendor.id, (x) => ({ quotes: x.quotes.filter((y) => y.id !== q.id), chosenQuoteId: x.chosenQuoteId === q.id ? null : x.chosenQuoteId }))}><Trash2 size={14} /></button>
+          <button className="btn sm ghost icon" aria-label="Delete quote" onClick={() => removeItems((s) => s.vendors.find((x) => x.id === vendor.id)?.quotes, q.id, 'Quote deleted')}><Trash2 size={14} /></button>
         </div>
       </div>
       <div className="grid three">
@@ -247,7 +251,7 @@ function ReadQuoteModal({ vendor, cat, onClose }) {
   }
 
   return (
-    <Modal title="Paste a quote or email" subtitle={`Paste what ${vendor.name || 'they'} sent: a proposal, a price list or an email. Claude pulls out the price, deposit, dates and what's included.`} onClose={onClose} wide
+    <Modal title="Paste a quote or email" subtitle={`Paste what ${vendor.name || 'they'} sent: a proposal, a price list or an email. Claude pulls out the price, deposit, dates and what's included.`} onClose={onClose} wide guard
       footer={<><button className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => { setVendor(vendor.id, (x) => ({ quotes: [...x.quotes, newQuote(x.quotes.length)], status: ['idea', 'contacted'].includes(x.status) ? 'quoted' : x.status })); onClose(); toast('Added a blank quote below. Fill it in.'); }}>Type it in myself</button><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!hasKey || busy || !text.trim()} onClick={run}>{busy ? 'Reading…' : <><Sparkles size={15} /> Fill in the quote</>}</button></>}>
       {!hasKey && <div className="callout" style={{ marginBottom: 12 }}><div>This uses Claude, which needs an Anthropic API key. <a href="#/settings" onClick={onClose}>Add one in Settings</a>, or choose <strong>Type it in myself</strong>.</div></div>}
       <textarea className="textarea" rows={12} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Hi! Thanks so much for reaching out. For a Saturday in September our Classic package is $6,800 and includes…" />
@@ -257,6 +261,9 @@ function ReadQuoteModal({ vendor, cat, onClose }) {
 }
 
 // ---------- booking
+
+// Kinds where booking one doesn't rule out the others.
+const BOOK_SEVERAL = ['extras', 'attire', 'rentals'];
 
 export function BookModal({ vendor, onClose }) {
   const state = getState();
@@ -269,7 +276,10 @@ export function BookModal({ vendor, onClose }) {
   const [depositDue, setDepositDue] = useState((quote && quote.depositDue) || dayString(today()));
   const [balanceDue, setBalanceDue] = useState((quote && quote.balanceDue) || (wedding ? dayString(addDays(wedding, -14)) : ''));
   const [depositPaid, setDepositPaid] = useState(false);
-  const [passOthers, setPassOthers] = useState(true);
+  const [passOthers, setPassOthers] = useState(!BOOK_SEVERAL.includes(vendor.category));
+  // Booking the venue is usually what settles the date, so ask for it right here.
+  const askDate = vendor.category === 'venue' && !wedding;
+  const [weddingDate, setWeddingDate] = useState('');
   const others = state.vendors.filter((x) => x.category === vendor.category && x.id !== vendor.id && !['passed', 'booked'].includes(x.status));
   const hasPayments = state.payments.some((p) => p.vendorId === vendor.id);
 
@@ -285,6 +295,7 @@ export function BookModal({ vendor, onClose }) {
       v.status = 'booked';
       v.availability = 'available';
       v.holdUntil = '';
+      if (askDate && weddingDate) s.wedding.date = weddingDate;
       if (quote) {
         v.chosenQuoteId = quote.id;
         const sq = v.quotes.find((x) => x.id === quote.id);
@@ -305,7 +316,7 @@ export function BookModal({ vendor, onClose }) {
   };
 
   return (
-    <Modal title={`Book ${vendor.name || 'this vendor'}`} subtitle="Add the price and payment dates from your contract. Payments will show up in your budget and on the Today page when they're due." onClose={onClose}
+    <Modal title={`Book ${vendor.name || 'this vendor'}`} subtitle="Add the price and payment dates from your contract. Payments will show up in your budget and on the Today page when they're due." onClose={onClose} guard
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={book}><CheckCircle2 size={16} /> Mark as booked</button></>}>
       <div className="stack">
         {vendor.quotes.length > 1 && (
@@ -313,6 +324,15 @@ export function BookModal({ vendor, onClose }) {
             <select className="select" value={quoteId || ''} onChange={(e) => pickQuote(e.target.value)}>
               {vendor.quotes.map((x) => <option key={x.id} value={x.id}>{x.label} · {money(x.total)}</option>)}
             </select>
+          </Field>
+        )}
+        {askDate && (
+          <Field label="Your wedding date" hint="The date on the contract. It sets a deadline for every other step in your plan.">
+            <input type="date" className="input" value={weddingDate} onChange={(e) => {
+              setWeddingDate(e.target.value);
+              const d = parseDay(e.target.value);
+              if (d && d.getFullYear() > 2000 && !(quote && quote.balanceDue)) setBalanceDue(dayString(addDays(d, -14)));
+            }} />
           </Field>
         )}
         <Field label="Contract total"><MoneyInput value={total} onChange={setTotal} /></Field>
@@ -351,7 +371,7 @@ function Payments({ vendor, state }) {
           <Text className="input sm" style={{ flex: 1.3 }} value={p.label} onChange={(label) => setP(p.id, { label })} />
           <div style={{ flex: 1 }}><MoneyInput className="input sm" value={p.amount} onChange={(amount) => setP(p.id, { amount })} /></div>
           <input type="date" className="input sm" style={{ flex: 1.1 }} value={p.due} onChange={(e) => setP(p.id, { due: e.target.value })} />
-          <button className="btn sm ghost icon" aria-label="Delete payment" onClick={() => update((s) => { s.payments = s.payments.filter((x) => x.id !== p.id); })}><Trash2 size={14} /></button>
+          <button className="btn sm ghost icon" aria-label="Delete payment" onClick={() => deletePayment(p)}><Trash2 size={14} /></button>
         </div>
       ))}
     </section>

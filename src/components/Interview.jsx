@@ -56,6 +56,9 @@ export default function Interview({ vendor, weddingDate, onClose }) {
         v.cons = join(v.cons, cons);
         const stamp = `${kind === 'tour' ? 'Tour' : 'Call'} on ${fmtDate(today())}: answered ${answered} of ${questions.length} questions.`;
         v.notes = join(v.notes, stamp);
+        // Today's visit, or one you're writing up afterwards, is taken care of.
+        const now = dayString(today());
+        for (const x of v.visits || []) if (x.on && x.on <= now) x.done = true;
       });
     }
     go(step + 1);
