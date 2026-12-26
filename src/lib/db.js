@@ -1,5 +1,11 @@
-// IndexedDB: one record for the whole plan, plus a store for photos.
+// IndexedDB: one record per event, a few settings, and a store for photos.
 // Everything stays in this browser on this computer.
+//
+//   kv 'plan:<id>'   one event
+//   kv 'settings'    API key, sharing key, model
+//   kv 'active'      the event that was open last
+//   kv 'folder'      the folder you chose to save to (see folder.js)
+//   kv 'state'       the only plan, from before there were events; moved on first start
 
 const DB_NAME = 'lovebird';
 let dbPromise = null;
@@ -30,13 +36,27 @@ async function store(name, mode = 'readonly') {
   return (await openDb()).transaction(name, mode).objectStore(name);
 }
 
-export async function loadState() {
-  return promisify((await store('kv')).get('state'));
+export async function getValue(key) {
+  return promisify((await store('kv')).get(key));
 }
 
-export async function saveState(state) {
-  return promisify((await store('kv', 'readwrite')).put(state, 'state'));
+export async function setValue(key, value) {
+  return promisify((await store('kv', 'readwrite')).put(value, key));
 }
+
+export async function deleteValue(key) {
+  return promisify((await store('kv', 'readwrite')).delete(key));
+}
+
+const PLAN = 'plan:';
+
+export async function loadPlans() {
+  const plans = await promisify((await store('kv')).getAll(IDBKeyRange.bound(PLAN, PLAN + '\uffff')));
+  return plans.filter((p) => p && p.id);
+}
+
+export const savePlan = (plan) => setValue(PLAN + plan.id, plan);
+export const deletePlan = (id) => deleteValue(PLAN + id);
 
 export async function putImage(record) {
   await promisify((await store('images', 'readwrite')).put(record));
@@ -53,15 +73,4 @@ export async function getAllImages() {
 
 export async function deleteImage(id) {
   return promisify((await store('images', 'readwrite')).delete(id));
-}
-
-export async function clearAll() {
-  const db = await openDb();
-  const tx = db.transaction(['kv', 'images'], 'readwrite');
-  tx.objectStore('kv').clear();
-  tx.objectStore('images').clear();
-  await new Promise((resolve, reject) => {
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-  });
 }

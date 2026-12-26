@@ -327,7 +327,7 @@ export function BookModal({ vendor, onClose }) {
           </Field>
         )}
         {askDate && (
-          <Field label="Your wedding date" hint="The date on the contract. It sets a deadline for every other step in your plan.">
+          <Field label="Your date" hint="The date on the contract. It sets a deadline for every other step in your plan.">
             <input type="date" className="input" value={weddingDate} onChange={(e) => {
               setWeddingDate(e.target.value);
               const d = parseDay(e.target.value);

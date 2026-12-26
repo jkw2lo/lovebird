@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Search, Check, X as XIcon } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORIES, BUDGET_LINES } from '../data/categories.js';
-import { PHASES, PHASE_BEFORE } from '../data/plan.js';
-import { currentPhase, phaseWhen } from '../lib/derive.js';
+import { currentPhase, phaseBefore, phasesFor, phaseWhen } from '../lib/derive.js';
 import { saveLink } from '../lib/links.js';
 import { newId, fullName, plural } from '../lib/util.js';
 import { Modal, Field, MoneyInput, go, toast } from './ui.jsx';
@@ -209,7 +208,7 @@ function TodoForm({ onDone }) {
   const save = (e) => {
     e.preventDefault();
     if (!title.trim()) return;
-    update((s) => { s.customTasks.push({ id: newId('t_'), phase, title: title.trim(), before: PHASE_BEFORE[phase], notes: '', done: false }); });
+    update((s) => { s.customTasks.push({ id: newId('t_'), phase, title: title.trim(), before: phaseBefore(state, phase), notes: '', done: false }); });
     toast('Added to your plan');
     onDone();
   };
@@ -217,7 +216,7 @@ function TodoForm({ onDone }) {
     <form className="stack" onSubmit={save}>
       <Field label="What needs doing?"><input className="input" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Book the hair trial" /></Field>
       <Field label="When">
-        <select className="select" value={phase} onChange={(e) => setPhase(e.target.value)}>{PHASES.map((p) => <option key={p.key} value={p.key}>{p.label} ({phaseWhen(state, p)})</option>)}</select>
+        <select className="select" value={phase} onChange={(e) => setPhase(e.target.value)}>{phasesFor(state).map((p) => <option key={p.key} value={p.key}>{p.label} ({phaseWhen(state, p)})</option>)}</select>
       </Field>
       <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={!title.trim()}>Add to plan</button>
     </form>

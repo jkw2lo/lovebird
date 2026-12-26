@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Plus, Link2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORIES, CATEGORY_BY_KEY } from '../data/categories.js';
-import { bookedVendor, vendorCost, chosenQuote, taskDue } from '../lib/derive.js';
-import { TASKS } from '../data/plan.js';
+import { bookedVendor, vendorCost, chosenQuote, taskDue, tasksFor, essentialsFor } from '../lib/derive.js';
 import { money, plural, fmtDate } from '../lib/util.js';
 import { PageHead, Modal, Field, go, toast } from '../components/ui.jsx';
 import { newVendor } from '../lib/magpie.js';
@@ -13,9 +12,10 @@ export default function Vendors() {
   const state = useAppState();
   const [adding, setAdding] = useState(false);
 
+  const essentials = essentialsFor(state);
   const groups = [
-    { label: 'Essentials', items: CATEGORIES.filter((c) => c.essential) },
-    { label: 'Nice to have', items: CATEGORIES.filter((c) => !c.essential) },
+    { label: 'Essentials', items: essentials },
+    { label: 'Nice to have', items: CATEGORIES.filter((c) => !essentials.includes(c)) },
   ];
 
   return (
@@ -32,7 +32,7 @@ export default function Vendors() {
               const booked = bookedVendor(state, c.key);
               const options = state.vendors.filter((v) => v.category === c.key && v.status !== 'passed');
               const quoted = options.filter((v) => chosenQuote(v));
-              const task = TASKS.find((t) => t.books === c.key);
+              const task = tasksFor(state).find((t) => t.books === c.key);
               const bookBy = task ? taskDue(state, task) : null;
               return (
                 <a key={c.key} href={`#/vendors/${c.key}`} className={`card cat-card ${booked ? 'booked' : ''}`}>

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Plus, Copy, CheckCircle2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { CATEGORY_BY_KEY, VENDOR_STATUSES, AVAILABILITY } from '../data/categories.js';
-import { TASKS } from '../data/plan.js';
-import { bookedVendor, chosenQuote, vendorCost, budgetSummary, taskDue } from '../lib/derive.js';
+import { bookedVendor, chosenQuote, vendorCost, budgetSummary, taskDue, tasksFor } from '../lib/derive.js';
 import { money, fmtDate, plural } from '../lib/util.js';
 import { PageHead, Empty, Photo, Stars, toast } from '../components/ui.jsx';
 import { AddVendorModal } from './Vendors.jsx';
@@ -31,7 +30,7 @@ export default function VendorCategory({ category }) {
   const vendors = showPassed ? all : all.filter((v) => v.status !== 'passed');
   const booked = bookedVendor(state, category);
   const line = budgetSummary(state).lines.find((l) => l.key === category);
-  const task = TASKS.find((t) => t.books === category);
+  const task = tasksFor(state).find((t) => t.books === category);
 
   return (
     <div>

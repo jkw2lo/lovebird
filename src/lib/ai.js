@@ -3,7 +3,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORY_BY_KEY } from '../data/categories.js';
-import { allTasks, taskStatus, budgetSummary, guestStats, vendorCost, coupleName, daysToGo, currentPhase, phaseWhen, upcomingPayments } from './derive.js';
+import { allTasks, taskStatus, budgetSummary, guestStats, vendorCost, coupleName, eventTitle, isParty, daysToGo, currentPhase, phaseWhen, upcomingPayments } from './derive.js';
 import { fmtDate, dayString, today } from './util.js';
 
 export { MODELS } from './models.js';
@@ -54,7 +54,9 @@ export function planSnapshot(state) {
   lines.push(`Today: ${fmtDate(today())}`);
   lines.push(`Couple: ${coupleName(state)}`);
   const dtg = daysToGo(state);
-  lines.push(w.date ? `Wedding date: ${fmtDate(w.date)} (${dtg} days away)` : `Wedding date: not set yet${w.dateIdeas ? ` (thinking: ${w.dateIdeas})` : ''}`);
+  if (isParty(state)) lines.push(`This event is not the wedding. It is a separate party: ${eventTitle(state)}`);
+  else if (state.event.name) lines.push(`Event: ${state.event.name}`);
+  lines.push(w.date ? `${isParty(state) ? 'Date' : 'Wedding date'}: ${fmtDate(w.date)} (${dtg} days away)` : `Date: not set yet${w.dateIdeas ? ` (thinking: ${w.dateIdeas})` : ''}`);
   if (w.city) lines.push(`Location: ${w.city}`);
   lines.push(`Estimated guests: ${w.guestEstimate}; total budget: $${Number(w.budget || 0).toLocaleString()}`);
   if (w.style) lines.push(`Style: ${w.style}`);
@@ -169,9 +171,9 @@ const QUOTE_SCHEMA = {
 export async function readQuote({ state, text, category }) {
   const { apiKey, model } = state.settings;
   const cat = CATEGORY_BY_KEY[category];
-  const prompt = `A couple planning their wedding pasted this from a ${cat ? cat.label.toLowerCase() : 'wedding vendor'} (a quote, proposal, price sheet or email). Pull out the pricing so they can compare it against other vendors.
+  const prompt = `A couple planning ${isParty(state) ? 'a party' : 'their wedding'} pasted this from a ${cat ? cat.label.toLowerCase() : 'wedding vendor'} (a quote, proposal, price sheet or email). Pull out the pricing so they can compare it against other vendors.
 
-Their wedding date: ${state.wedding.date || 'not set'}. Estimated guests: ${state.wedding.guestEstimate}. Today is ${dayString(today())}.
+Their event date: ${state.wedding.date || 'not set'}. Estimated guests: ${state.wedding.guestEstimate}. Today is ${dayString(today())}.
 
 Rules:
 - Only use what the text supports; use null when something isn't stated. Don't guess prices.

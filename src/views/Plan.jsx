@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Plus, Trash2, Undo2, CheckCircle2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
-import { phaseProgress, phaseWhen, taskStatus, currentPhase, shortNotice } from '../lib/derive.js';
+import { phaseProgress, phaseWhen, taskStatus, currentPhase, shortNotice, phaseBefore } from '../lib/derive.js';
 import { setTask, completeStep, removeItems } from '../lib/actions.js';
 import { fmtDate, newId, plural } from '../lib/util.js';
 import { PageHead, Segmented, Text } from '../components/ui.jsx';
 import TaskLink from '../components/TaskLink.jsx';
 import AskButton from '../components/AskButton.jsx';
 import { openDetails } from '../components/WeddingDetails.jsx';
-import { PHASE_BEFORE } from '../data/plan.js';
 
 // Phases you've opened or closed by hand. Kept while the app is open, so the page
 // looks the same when you come back from a step.
@@ -131,7 +130,7 @@ function AddTask({ phase }) {
   const [title, setTitle] = useState('');
   if (!adding) return <button className="btn sm ghost" style={{ marginTop: 2 }} onClick={() => setAdding(true)}><Plus size={14} /> Add a step</button>;
   const save = () => {
-    if (title.trim()) update((s) => { s.customTasks.push({ id: newId('t_'), phase, title: title.trim(), before: PHASE_BEFORE[phase], notes: '', done: false }); });
+    if (title.trim()) update((s) => { s.customTasks.push({ id: newId('t_'), phase, title: title.trim(), before: phaseBefore(s, phase), notes: '', done: false }); });
     setTitle('');
     setAdding(false);
   };

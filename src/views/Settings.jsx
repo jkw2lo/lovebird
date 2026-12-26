@@ -1,30 +1,33 @@
-import { useState, useEffect } from 'react';
-import { Download, Upload, KeyRound, Trash2 } from 'lucide-react';
-import { useAppState, update, useSaveStatus } from '../lib/store.js';
+import { KeyRound, Plus } from 'lucide-react';
+import { useAppState, update } from '../lib/store.js';
 import { MODELS } from '../lib/models.js';
-import { exportBackup, importBackup, resetEverything } from '../lib/backup.js';
-import { PageHead, Field, Text, MoneyInput, toast } from '../components/ui.jsx';
+import { PageHead, Field, Text, MoneyInput } from '../components/ui.jsx';
+import Saving from '../components/Saving.jsx';
+import { DeleteEvent, openEvents } from '../components/Events.jsx';
+import { isParty } from '../lib/derive.js';
 import MagpieImport from '../components/MagpieImport.jsx';
 import { StylePicker, PriorityPicker } from '../components/WeddingDetails.jsx';
 import { HOBBIES } from '../data/extras.js';
-import { fmtDate, HAS_SERVER } from '../lib/util.js';
+import { fmtDate } from '../lib/util.js';
 
 export default function Settings() {
   const state = useAppState();
   const w = state.wedding;
   const set = (patch) => update((s) => { Object.assign(s.wedding, patch); });
-  const [status, setStatus] = useState('');
+  const party = isParty(state);
 
   return (
     <div className="stack loose" style={{ maxWidth: 820 }}>
-      <PageHead eyebrow="Settings" title="Your wedding" />
+      <PageHead eyebrow="Settings" title={party ? 'Your event' : 'Your wedding'} />
 
       <section className="card pad stack">
         <h2>The details</h2>
         <div className="grid two">
+          <Field label="Event name" hint={party ? undefined : 'Optional. Without one, your names are used.'}><Text value={state.event.name} onChange={(name) => update((s) => { s.event.name = name.trim(); })} placeholder={party ? 'e.g. Engagement party' : ''} /></Field>
+          <span className="hide-mobile" />
           <Field label="Your name"><Text value={w.partner1} onChange={(partner1) => set({ partner1 })} /></Field>
           <Field label="Partner's name"><Text value={w.partner2} onChange={(partner2) => set({ partner2 })} /></Field>
-          <Field label="Wedding date" hint="Every step in your plan gets a deadline from this."><input type="date" className="input" value={w.date} onChange={(e) => set({ date: e.target.value })} /></Field>
+          <Field label={party ? 'Date' : 'Wedding date'} hint="Every step in your plan gets a deadline from this."><input type="date" className="input" value={w.date} onChange={(e) => set({ date: e.target.value })} /></Field>
           <Field label="Or roughly when"><Text value={w.dateIdeas} onChange={(dateIdeas) => set({ dateIdeas })} placeholder="e.g. Fall 2027" /></Field>
           <Field label="Where"><Text value={w.city} onChange={(city) => set({ city })} /></Field>
           <Field label="Estimated guests"><input type="number" className="input" min={1} value={w.guestEstimate} onChange={(e) => set({ guestEstimate: Number(e.target.value) || 0 })} /></Field>
@@ -57,7 +60,7 @@ export default function Settings() {
             </select>
           </Field>
         </div>
-        <p className="tiny muted">When you use these features, the text you send and a summary of your plan go to api.anthropic.com. Nothing else leaves this browser.</p>
+        <p className="tiny muted">When you use these features, the text you send and a summary of your plan go to api.anthropic.com. What else leaves this browser: anything you share with a PIN, and your events if you sign in with Google.</p>
       </section>
 
       <section className="card pad stack">
@@ -66,68 +69,18 @@ export default function Settings() {
         {state.imports.length > 0 && <p className="tiny muted">Last import: {fmtDate(new Date(state.imports[state.imports.length - 1].at))}. Importing the same backup again updates those saves instead of duplicating them.</p>}
       </section>
 
-      <section className="card pad stack">
-        <h2>Where your plan is saved</h2>
-        <StorageInfo />
-        <div className="divider" style={{ margin: '4px 0' }} />
-        <p className="ink2 small">A backup file is one JSON file with everything, photos included (not your API key). Handy for moving to another computer or keeping a copy somewhere safe.</p>
-        <div className="row wrap">
-          <button className="btn" onClick={async () => { await exportBackup(); setStatus('Backup downloaded.'); }}><Download size={15} /> Export backup</button>
-          <label className="btn"><Upload size={15} /> Restore from backup…<input type="file" accept=".json,application/json" hidden onChange={async (e) => {
-            const file = e.target.files[0];
-            e.target.value = '';
-            if (!file) return;
-            if (!window.confirm('Restoring replaces everything in Lovebird with the backup. Continue?')) return;
-            try { await importBackup(file); toast('Restored from backup'); setStatus(''); } catch (err) { setStatus(err.message); }
-          }} /></label>
-          <span className="grow" />
-          <button className="btn ghost danger" onClick={async () => {
-            if (!window.confirm('Delete your whole plan from this browser? Export a backup first if you might want it back.')) return;
-            await resetEverything();
-            window.location.hash = '#/';
-          }}><Trash2 size={15} /> Start over</button>
-        </div>
-        {status && <p className="small muted">{status}</p>}
-      </section>
-    </div>
-  );
-}
+      <Saving />
 
-function StorageInfo() {
-  const status = useSaveStatus();
-  const [info, setInfo] = useState(null);
-  useEffect(() => {
-    (async () => {
-      const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null;
-      const estimate = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
-      setInfo({ persisted, used: estimate ? estimate.usage : null });
-    })();
-  }, [status]);
-  const mb = (n) => (n / 1024 / 1024).toFixed(n > 10 * 1024 * 1024 ? 0 : 1);
-  if (!HAS_SERVER) {
-    return (
-      <div className="stack tight small">
-        <div className="callout"><div>
-          <strong>This is the online copy of Lovebird.</strong> Your plan is saved only in this browser, on this device. It isn't shared with anyone
-          (the site is just the app; your details never leave your browser), but it also isn't backed up. Export a backup now and then.
-          Link previews and saving to the data folder only work when Lovebird runs on your computer.
-        </div></div>
-        {info && info.persisted !== null && <div><span className={`chip ${info.persisted ? 'green' : ''}`}>{info.persisted ? 'Browser storage: protected' : 'Browser storage: may be cleared if disk is full'}</span></div>}
-      </div>
-    );
-  }
-  return (
-    <div className="stack tight small">
-      <p className="ink2">
-        Every change is saved in two places: in this browser, and as files in the <code>data</code> folder inside the Lovebird project
-        (<code>data/plan.json</code> and <code>data/photos</code>), with a copy of the plan from each of the last 30 days in <code>data/history</code>.
-        That folder is never uploaded to GitHub. If either copy is lost, the other one fills it back in the next time you open Lovebird.
-      </p>
-      <div className="row wrap" style={{ gap: 6 }}>
-        <span className={`chip ${status === 'browser-only' ? 'warn' : 'green'}`}>{status === 'browser-only' ? 'Data folder not reachable: browser only' : 'Data folder: saving'}</span>
-        {info && info.persisted !== null && <span className={`chip ${info.persisted ? 'green' : ''}`}>{info.persisted ? 'Browser storage: protected' : 'Browser storage: may be cleared if disk is full'}</span>}
-        {info && info.used !== null && <span className="chip">{mb(info.used)} MB used in this browser</span>}
-      </div>
+      <section className="card pad stack">
+        <h2>Your events</h2>
+        <p className="ink2 small">Planning something else too? Give it its own plan, budget and guest list.</p>
+        <div className="row wrap">
+          <button className="btn" onClick={() => openEvents('new')}><Plus size={15} /> New event</button>
+          <button className="btn" onClick={() => openEvents()}>Switch event</button>
+          <span className="grow" />
+          <DeleteEvent />
+        </div>
+      </section>
     </div>
   );
 }

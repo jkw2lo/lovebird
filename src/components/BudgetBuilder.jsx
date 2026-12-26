@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, X, Plus, Trash2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
-import { BUDGET_LINES, suggestSplit, PRIORITY_CATEGORIES } from '../data/categories.js';
+import { suggestSplit, PRIORITY_CATEGORIES } from '../data/categories.js';
+import { budgetLinesFor, eventWord, isParty } from '../lib/derive.js';
 import { money, newId } from '../lib/util.js';
 import { MoneyInput } from './ui.jsx';
 import { celebrate } from './Celebrate.jsx';
@@ -22,6 +23,7 @@ function perGuestNote(perGuest) {
 export default function BudgetBuilder({ onClose }) {
   const state = useAppState();
   const w = state.wedding;
+  const lines = budgetLinesFor(state).filter((l) => l.budgetPct);
   const [step, setStep] = useState(0);
   const [people, setPeople] = useState(() => (state.budget.contributors.length ? state.budget.contributors : [{ id: newId('c_'), name: 'Us', amount: w.budget || null }]));
   const [guests, setGuests] = useState(w.guestEstimate || 120);
@@ -34,11 +36,11 @@ export default function BudgetBuilder({ onClose }) {
   const setPerson = (id, patch) => setPeople(people.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const toggle = (p) => setPriorities(priorities.includes(p) ? priorities.filter((x) => x !== p) : priorities.length >= 3 ? priorities : [...priorities, p]);
   const next = () => {
-    if (step === 3) setSplit(suggestSplit(total, priorities));
+    if (step === 3) setSplit(suggestSplit(total, priorities, lines));
     setStep(step + 1);
   };
   const splitTotal = split ? Object.values(split).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
-  const base = suggestSplit(total, []);
+  const base = suggestSplit(total, [], lines);
 
   const finish = () => {
     update((s) => {
@@ -103,7 +105,7 @@ export default function BudgetBuilder({ onClose }) {
               <span className="serif num" style={{ fontSize: 30, minWidth: 60 }}>{guests}</span>
             </div>
             {state.guests.length > 0 && <p className="small muted">Your guest list has {state.guests.length} people so far.</p>}
-            <div className="callout"><div><strong>{money(total / (guests || 1))} per guest.</strong> {perGuestNote(total / (guests || 1))}</div></div>
+            <div className="callout"><div><strong>{money(total / (guests || 1))} per guest.</strong> {!isParty(state) && perGuestNote(total / (guests || 1))}</div></div>
           </div>
         )}
 
@@ -124,9 +126,9 @@ export default function BudgetBuilder({ onClose }) {
           <div className="stack interview-card">
             <div className="interview-kicker">Your split</div>
             <h1 className="interview-q">Here's where {money(total)} goes.</h1>
-            <p className="ink2 small">Based on typical US weddings{priorities.length ? `, leaning toward ${priorities.join(', ').toLowerCase()}` : ''}. Change anything.</p>
+            <p className="ink2 small">Based on {isParty(state) ? 'a typical' : 'typical US'} {eventWord(state)}{isParty(state) ? '' : 's'}{priorities.length ? `, leaning toward ${priorities.join(', ').toLowerCase()}` : ''}. Change anything.</p>
             <div className="split-list">
-              {BUDGET_LINES.map((l) => {
+              {lines.map((l) => {
                 const diff = (split[l.key] || 0) - base[l.key];
                 return (
                   <div key={l.key} className="row split-row">

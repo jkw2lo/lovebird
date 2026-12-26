@@ -15,7 +15,7 @@ Then open http://localhost:5190. (`npm start` builds and serves the production v
 
 ### The online copy
 
-Every push to `main` builds the app and publishes it to https://jkw2lo.github.io/lovebird/ (see `.github/workflows/pages.yml`). It works on any device, including your phone, with two differences: the plan is saved only in that browser (no `data` folder, so export backups now and then), and link previews don't work. It's a separate copy from the one on your computer; use **Settings → Export backup / Restore from backup** to move a plan between them.
+Every push to `main` builds the app and publishes it to https://jkw2lo.github.io/lovebird/ (see `.github/workflows/pages.yml`). It works on any device, including your phone, with two differences: there's no `data` folder, and link previews don't work. Until you set up another place to save, events are only in that browser. **Settings → Where your events are saved** has the choices: sign in with Google (needs [setup](#google-sign-in)), keep a JSON file up to date in a folder you choose (Chrome and Edge on a computer), or export backups. Signing in on both is also how the online copy and the one on your computer stay the same.
 
 ## What's in it
 
@@ -31,7 +31,10 @@ Every push to `main` builds the app and publishes it to https://jkw2lo.github.io
 - **Seating**: round and long tables you can drag around. Drag guests or whole households onto tables, or let **Seat everyone** do a first pass that keeps households together. Prints a list per table and an A–Z escort card list.
 - **Saves**: paste any link to save it with its photo, organized into boards. **Import from Magpie** reads a Magpie backup (Magpie board → Settings → Export backup). Collections of vendors become options you can compare; everything else becomes a board. Importing the same backup again updates instead of duplicating.
 - **Day-of timeline**: start from a template for a 5pm ceremony and adjust it. Your booked vendors' contacts are listed below it. Printable.
+- **Sharing** (optional, needs setup): choose parts of your plan or boards from Saves, and get an 8-digit PIN to send. Whoever types it at `#/shared` sees a view-only copy that keeps up with your changes. See [Sharing with a PIN](#sharing-with-a-pin).
 - **Ask your planner** (optional): a chat that sees a summary of your plan, vendors, budget and guest numbers. On any vendor's page, **Paste a quote** has Claude read a vendor's email or proposal into the quote fields. Both need an Anthropic API key (Settings).
+
+- **Separate events**: click the card at the top of the sidebar (or More on a phone) to switch events or add one: an engagement party, a shower, a second reception. Each has its own plan, budget, guests, vendors, seating and timeline. Parties get a shorter plan of 18 steps. You can copy a guest list from another event; the copies stay separate.
 
 ## Guided input
 
@@ -45,16 +48,44 @@ Every push to `main` builds the app and publishes it to https://jkw2lo.github.io
 
 ## Your data
 
-Every change is saved in two places:
+Every change is saved in the browser (IndexedDB) right away, then in each of these you have:
 
-- **In the browser** (IndexedDB), so the app is instant.
-- **As files in `data/`** in this folder, through the local server: `data/plan.json`, `data/photos/`, and a copy of the plan from each of the last 30 days in `data/history/`.
+- **`data/` in this folder**, when Lovebird runs on your computer: one JSON file per event in `data/events/`, photos in `data/photos/`, and a copy of each event from each of the last 30 days in `data/history/`. Events you delete move to `data/deleted/`.
+- **A folder you choose** (Chrome and Edge on a computer): `lovebird.json` with every event, and a `photos/` folder. Put it in iCloud Drive, Dropbox or Google Drive to back it up. After a restart, the browser may ask you to allow it again; the bottom of the sidebar says so.
+- **Google**, once it's [set up](#google-sign-in): every event, on any device you sign in on, shared with whoever you invite.
 
-When Lovebird starts, it loads whichever copy is newer. So clearing your browser, switching browsers, or a save that didn't go through doesn't lose anything. `data/` is in `.gitignore`: your wedding details never go to GitHub. To move to another computer, copy the `data` folder along with the project, or use **Settings → Export backup**.
+When Lovebird starts, it loads whichever copy is newer. So clearing your browser, switching browsers, or a save that didn't go through doesn't lose anything. `data/` is in `.gitignore`: your details never go to GitHub. **Settings → Export backup** makes one JSON file with every event and photo.
 
-Photos are shrunk to at most 1600px when saved (a 5 MB phone photo becomes a few hundred KB). Your API key is kept in the browser only, never in `data/` or backups.
+Photos are shrunk to at most 1600px when saved (a 5 MB phone photo becomes a few hundred KB). Your API key and sharing key are kept in the browser only, never in files, backups or online.
 
-What leaves your computer: when you paste a link, the local server fetches that page and its photo; when you use the planner chat or Paste a quote, your message and a summary of your plan go to `api.anthropic.com`. The local server only answers Lovebird itself, not other websites open in the same browser.
+What leaves your computer: if you sign in with Google, your events and photos go to your Firestore database; the parts you share with a PIN go to your PIN service, and stay there until you stop sharing; when you paste a link, the local server fetches that page and its photo; when you use the planner chat or Paste a quote, your message and a summary of your plan go to `api.anthropic.com`. The local server only answers Lovebird itself, not other websites open in the same browser.
+
+## Google sign-in
+
+Uses your own Firebase project; the free Spark plan is enough. In the [Firebase console](https://console.firebase.google.com):
+
+1. **Authentication → Sign-in method**: turn on **Google**.
+2. **Authentication → Settings → Authorized domains**: add `jkw2lo.github.io`, and check that `localhost` is there.
+3. **Firestore Database**: create a database in production mode if there isn't one.
+4. **Firestore Database → Rules**: paste in `firestore.rules`, put your own Google address in `mayCreate()`, and publish. Change the address in the console only, since this repository is public. If the project already has rules for other apps, keep them and add only the block between `Lovebird: start` and `Lovebird: end`, just inside `match /databases/{database}/documents {`.
+5. **Project settings → Your apps**: add a web app if there isn't one, and copy its `firebaseConfig` object into `FIREBASE_CONFIG` in `src/config.js`. These values aren't secret.
+6. Push to `main`. Then sign in under **Settings**, and give your partner access by their Google email.
+
+Whoever you invite can see and change the whole event; only you can invite, remove people or delete it. You can both edit at once: changes to different things are combined, and if you both change the same thing, the later save wins. Only addresses in `mayCreate()` can save new events in your project, so add your partner's if they want to make their own. Data is stored readable in your Firestore database, like any Firebase app.
+
+## Sharing with a PIN
+
+Typing a PIN on another device needs somewhere online to look it up. That's a small service in `share-service/`, which you run on your own Cloudflare account (the free plan is enough). Until it's set up, sharing stays hidden.
+
+1. Make a Cloudflare account, then in `share-service/` run `npx wrangler login` and `npx wrangler d1 create lovebird-share`. Paste the `database_id` it prints into `share-service/wrangler.toml`.
+2. Create the tables: `npx wrangler d1 execute lovebird-share --remote --file=schema.sql`
+3. Publish the service: `npx wrangler deploy`. Copy the `https://….workers.dev` address it prints into `src/config.js`.
+4. Make a sharing key with `openssl rand -hex 32`, keep it in your password manager, and give it to the service: `npx wrangler secret put OWNER_KEY`
+5. Push to `main`, open **Sharing** in Lovebird, and enter the key.
+
+How it's protected: only your sharing key can publish. PINs are 8 random digits. A visitor gets 10 wrong tries an hour, and everyone together gets 200, so guessing one isn't practical (someone guessing on purpose could lock others out for an hour). Anyone who has the PIN can see that share, so use **New PIN** or **Stop sharing** if one gets around. Shared copies are stored unencrypted in your Cloudflare database. Updates go out while Lovebird is open on the device where you plan.
+
+To try it without an account: `OWNER_KEY=$(openssl rand -hex 32) node share-service/local.js` (needs a recent Node), with `VITE_SHARE_API=http://127.0.0.1:5191` in `.env.local`.
 
 ## Code
 
@@ -66,15 +97,26 @@ src/
   data/dayof.js        day-of timeline template
   data/extras.js       extras & experiences ideas
   data/venues/         researched venues, one file per city, plus coords.js for the map
-  lib/store.js         app state (immer), saved to IndexedDB and data/, with migrations
+  data/party.js        the shorter plan, budget split and timeline for other events
+  lib/store.js         every event (immer), saved to IndexedDB and data/, with migrations
+  lib/events.js        making a new event, copying a guest list
+  lib/folder.js        saving to a folder you choose
+  lib/backup.js        the JSON file format, export and restore
+  lib/cloudSync.js     keeps events in step with the online copy
+  lib/cloudFirebase.js Google sign-in and Firestore
+  lib/merge.js         combines two people's edits (tests in test/, run npm test)
   lib/actions.js       shared changes with Undo (finish a step, delete, unbook)
   lib/photos.js        photo shrinking and disk mirroring
   lib/derive.js        due dates, what's next, budget and guest totals
   lib/emails.js        vendor email drafts
+  lib/share.js         what each shared part contains, field by field
+  lib/shareSync.js     keeps shared copies up to date
   lib/magpie.js        Magpie backup import
   lib/ai.js            planner chat and quote reading (Claude)
   lib/guests.js        guest list parsing and CSV
   views/               one file per page
-server/storage.js      saves the plan and photos to data/
+share-service/         the PIN service (Cloudflare Worker), and a local version to try
+firestore.rules        who can open and change events online
+server/storage.js      saves events and photos to data/
 vite.config.js         dev server, plus /api/unfurl and /api/image for link previews
 ```

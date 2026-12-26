@@ -1,0 +1,9 @@
+name = "lovebird-share"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lovebird-share"
+# Paste the id that `wrangler d1 create lovebird-share` prints.
+database_id = ""

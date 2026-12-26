@@ -1,16 +1,22 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowLeft, Bird } from 'lucide-react';
-import { update, useAppState } from '../lib/store.js';
+import { update, useAppState, useEvents, openEvent } from '../lib/store.js';
+import { HAS_CLOUD, useCloud } from '../lib/cloudSync.js';
+import { SignInButton } from '../components/Saving.jsx';
+import { eventTitle } from '../lib/derive.js';
 import { Field, MoneyInput, go } from '../components/ui.jsx';
 import MagpieImport from '../components/MagpieImport.jsx';
 import { StylePicker, PriorityPicker } from '../components/WeddingDetails.jsx';
 import { VENUE_CITIES } from '../data/venues.js';
+import { SHARE_API } from '../config.js';
 import { money } from '../lib/util.js';
 
 
 export default function Onboarding() {
   const state = useAppState();
   const w = state.wedding;
+  const others = useEvents().filter((p) => p.onboarded);
+  const cloud = useCloud();
   const [step, setStep] = useState(0);
   const set = (patch) => update((s) => { Object.assign(s.wedding, patch); });
   const [budgetSet, setBudgetSet] = useState(false);
@@ -33,6 +39,19 @@ export default function Onboarding() {
         <div className="grid two">
           <Field label="Your name"><input className="input" autoFocus value={w.partner1} onChange={(e) => set({ partner1: e.target.value })} placeholder="First name" /></Field>
           <Field label="Your partner's name"><input className="input" value={w.partner2} onChange={(e) => set({ partner2: e.target.value })} placeholder="First name" /></Field>
+          {HAS_CLOUD && cloud.ready && !cloud.user && (
+            <div className="stack tight" style={{ gridColumn: '1 / -1' }}>
+              <span className="small muted">Already planning on another device, or invited by your partner?</span>
+              <SignInButton />
+            </div>
+          )}
+          {cloud.user && <p className="small muted" style={{ gridColumn: '1 / -1' }}>Signed in as {cloud.user.email}.{others.length ? '' : ' No saved events yet, so let’s start one.'}</p>}
+          {others.length > 0 && (
+            <div className="row wrap" style={{ gridColumn: '1 / -1' }}>
+              {others.map((p) => <button key={p.id} type="button" className="btn" onClick={() => openEvent(p.id)}>Open {eventTitle(p)}</button>)}
+            </div>
+          )}
+          {SHARE_API && <p className="small muted" style={{ gridColumn: '1 / -1' }}>Were you sent a PIN? <a href="#/shared">See a shared plan</a></p>}
         </div>
       ),
     },

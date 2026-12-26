@@ -1,7 +1,6 @@
 import { ArrowRight, CalendarHeart, Handshake, Wallet, Users, AlertCircle, Hourglass, Check } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
-import { focusTasks, nextStep, phaseWhen, taskStatus, overallProgress, currentPhase, budgetSummary, guestStats, upcomingPayments, coupleName, daysToGo, bookedVendor, chosenQuote } from '../lib/derive.js';
-import { CATEGORIES } from '../data/categories.js';
+import { focusTasks, nextStep, phaseWhen, taskStatus, overallProgress, currentPhase, budgetSummary, guestStats, upcomingPayments, coupleName, eventTitle, essentialsFor, isParty, daysToGo, bookedVendor, chosenQuote } from '../lib/derive.js';
 import { fmtDate, money, relDays, parseDay, today, daysBetween, dayString, plural } from '../lib/util.js';
 import { Photo, Bar, toast } from '../components/ui.jsx';
 import { completeStep } from '../lib/actions.js';
@@ -20,7 +19,7 @@ export default function Home() {
   const budget = budgetSummary(state);
   const guests = guestStats(state);
   const payments = upcomingPayments(state, 45);
-  const essentials = CATEGORIES.filter((c) => c.essential);
+  const essentials = essentialsFor(state);
   const bookedEssentials = essentials.filter((c) => bookedVendor(state, c.key));
 
   // Things a planner would nudge you about.
@@ -45,11 +44,11 @@ export default function Home() {
       <section className="hero">
         <div className="card hero-main">
           <svg className="hero-flourish" viewBox="0 0 200 200" aria-hidden><circle cx="100" cy="100" r="90" fill="none" stroke="currentColor" strokeWidth="18" /><circle cx="150" cy="70" r="40" fill="none" stroke="currentColor" strokeWidth="10" /></svg>
-          <div className="eyebrow tiny muted" style={{ fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Your wedding</div>
-          <h1>{coupleName(state)}</h1>
+          <div className="eyebrow tiny muted" style={{ fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{isParty(state) ? 'Your event' : state.event.name ? coupleName(state) : 'Your wedding'}</div>
+          <h1>{eventTitle(state)}</h1>
           <div className="date">{w.date ? fmtDate(w.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : w.dateIdeas ? `Thinking ${w.dateIdeas}` : 'No date yet'}{w.city ? ` · ${w.city}` : ''}</div>
           {dtg !== null && dtg < 0 ? (
-            <div className="countdown"><span className="n" style={{ fontSize: 40 }}>Married!</span></div>
+            <div className="countdown"><span className="n" style={{ fontSize: 40 }}>{isParty(state) ? 'All done!' : 'Married!'}</span></div>
           ) : dtg !== null ? (
             <div className="countdown"><span className="n num">{dtg}</span><span className="ink2">{dtg === 1 ? 'day to go' : 'days to go'}</span></div>
           ) : (

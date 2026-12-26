@@ -1,9 +1,12 @@
-import { House, ListChecks, Handshake, Wallet, Users, LayoutGrid, Bookmark, Clock, Settings as Gear, Bird, Plus, PartyPopper, CheckCircle2, AlertTriangle, Loader2, Ellipsis } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useAppState, useSaveStatus } from './lib/store.js';
+import { House, ListChecks, Handshake, Wallet, Users, LayoutGrid, Bookmark, Clock, Settings as Gear, Bird, Plus, PartyPopper, Ellipsis, Share2 } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import { useAppState } from './lib/store.js';
 import { useRoute, useScrollMemory, Toaster, Drawer } from './components/ui.jsx';
-import { allTasks, taskStatus, coupleName, daysToGo } from './lib/derive.js';
-import { fmtDate, HAS_SERVER } from './lib/util.js';
+import { allTasks, taskStatus } from './lib/derive.js';
+import { startFolder } from './lib/folder.js';
+import { startCloud } from './lib/cloudSync.js';
+import Events, { EventCard } from './components/Events.jsx';
+import { SaveStatus } from './components/Saving.jsx';
 import Assistant from './components/Assistant.jsx';
 import QuickAdd, { openQuickAdd } from './components/QuickAdd.jsx';
 import StepBar from './components/StepBar.jsx';
@@ -22,6 +25,10 @@ import Saves from './views/Saves.jsx';
 import DayOf from './views/DayOf.jsx';
 import Settings from './views/Settings.jsx';
 import Extras from './views/Extras.jsx';
+import Sharing from './views/Sharing.jsx';
+import Shared from './views/Shared.jsx';
+import { SHARE_API } from './config.js';
+import { startShareSync } from './lib/shareSync.js';
 
 // Grouped by what you're doing: following the plan, choosing, keeping track, the day itself.
 const NAV = [
@@ -41,6 +48,7 @@ const NAV = [
   { label: 'The day', items: [
     { path: 'seating', label: 'Seating', icon: LayoutGrid },
     { path: 'dayof', label: 'Day-of timeline', icon: Clock },
+    ...(SHARE_API ? [{ path: 'sharing', label: 'Sharing', icon: Share2 }] : []),
   ] },
 ];
 const PAGES = [...NAV.flatMap((g) => g.items), { path: 'settings', label: 'Settings', icon: Gear }];
@@ -60,6 +68,7 @@ function routeView(parts, query) {
     case 'saves': return <Saves board={b} />;
     case 'dayof': return <DayOf />;
     case 'extras': return <Extras />;
+    case 'sharing': return SHARE_API ? <Sharing /> : <Home />;
     case 'settings': return <Settings />;
     default: return <Home />;
   }
@@ -72,12 +81,16 @@ export default function App() {
   useScrollMemory();
   const section = parts[0] === 'vendor' ? 'vendors' : parts[0] || '';
   const page = PAGES.find((p) => p.path === section);
-  useEffect(() => { document.title = page && page.path && state.onboarded ? `${page.label} · Lovebird` : 'Lovebird'; }, [page, state.onboarded]);
+  useEffect(() => { if (parts[0] === 'shared') return; document.title = page && page.path && state.onboarded ? `${page.label} · Lovebird` : 'Lovebird'; }, [page, state.onboarded, parts[0]]);
 
+  useEffect(startShareSync, []);
+  useEffect(startFolder, []);
+  useEffect(() => startCloud(), []);
+
+  if (parts[0] === 'shared') return <><Shared /><Toaster /></>;
   if (!state.onboarded) return <><Onboarding /><Celebrations /><Toaster /></>;
 
   const overdue = allTasks(state).filter((t) => { const s = taskStatus(state, t); return !t.optional && !s.done && !s.skipped && s.daysLeft !== null && s.daysLeft < 0; }).length;
-  const dtg = daysToGo(state);
 
   return (
     <div className="shell">
@@ -86,12 +99,7 @@ export default function App() {
           <span className="brand-mark"><Bird size={17} /></span>
           <span className="brand-name">Lovebird</span>
         </a>
-        <a className="couple-card" href="#/settings">
-          <div className="names">{coupleName(state)}</div>
-          <div className="count">
-            {state.wedding.date ? <>{fmtDate(state.wedding.date)} · {dtg > 0 ? `${dtg} days to go` : dtg === 0 ? 'Today!' : 'Married!'}</> : 'Date not set yet'}
-          </div>
-        </a>
+        <EventCard />
         <button className="btn primary" style={{ justifyContent: 'flex-start', paddingLeft: 12 }} onClick={() => openQuickAdd()} title="Add something (N)">
           <Plus size={17} /> Add something <kbd className="kbd">N</kbd>
         </button>
@@ -119,8 +127,10 @@ export default function App() {
           <span className="grow" />
           <button className="btn primary icon" aria-label="Add something" onClick={() => openQuickAdd()}><Plus size={19} /></button>
         </header>
-        <StepBar section={section} />
-        {routeView(parts, query)}
+        <Fragment key={state.id}>
+          <StepBar section={section} />
+          {routeView(parts, query)}
+        </Fragment>
       </main>
 
       <nav className="mobile-nav" aria-label="Main">
@@ -133,6 +143,7 @@ export default function App() {
       </nav>
       {more && (
         <Drawer label="More pages" sheet onClose={() => setMore(false)}>
+          <EventCard onClick={() => setMore(false)} />
           <nav className="nav more-nav">
             {PAGES.filter((p) => !TABS.includes(p.path)).map((item) => (
               <a key={item.path} href={`#/${item.path}`} className={section === item.path ? 'active' : ''} onClick={() => setMore(false)}><item.icon size={20} /> {item.label}</a>
@@ -145,26 +156,10 @@ export default function App() {
       <Assistant />
       <QuickAdd />
       <WeddingDetails />
-      <Milestones />
+      <Events />
+      <Milestones key={state.id} />
       <Celebrations />
       <Toaster />
-    </div>
-  );
-}
-
-function SaveStatus() {
-  const status = useSaveStatus();
-  if (status === 'browser-only') {
-    return (
-      <a href="#/settings" className="tiny row" style={{ padding: '0 10px', gap: 6, color: 'var(--warn)', textDecoration: 'none' }} title={HAS_SERVER ? "The Lovebird server isn't reachable, so changes are only in this browser for now." : 'This is the online copy: your plan is saved in this browser only. Export backups from Settings.'}>
-        <AlertTriangle size={14} /> Saved in this browser only
-      </a>
-    );
-  }
-  return (
-    <div className="tiny muted row" style={{ padding: '0 10px', gap: 6 }} title="Saved in this browser and in the data folder of the Lovebird project.">
-      {status === 'saving' ? <Loader2 size={14} className="spin" /> : <CheckCircle2 size={14} style={{ color: 'var(--accent-2)' }} />}
-      {status === 'saving' ? 'Saving…' : 'Saved to this computer'}
     </div>
   );
 }

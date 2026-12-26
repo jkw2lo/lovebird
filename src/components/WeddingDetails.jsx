@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAppState, update, getState } from '../lib/store.js';
+import { eventWord } from '../lib/derive.js';
 import { completeStep } from '../lib/actions.js';
 import { TASK_BY_ID } from '../data/plan.js';
 import { Modal, Field, Text, toast } from './ui.jsx';
@@ -61,10 +62,10 @@ function DateModal({ onClose }) {
     else toast('Saved');
   };
   return (
-    <Modal title="When is the wedding?" subtitle="Your plan's deadlines are worked out from the date. If you change it, they move with it." onClose={onClose} guard
+    <Modal title={`When is the ${eventWord(getState())}?`} subtitle="Your plan's deadlines are worked out from the date. If you change it, they move with it." onClose={onClose} guard
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" form="date-form">Save</button></>}>
       <form id="date-form" className="stack" onSubmit={save}>
-        <Field label="Wedding date"><input type="date" className="input" autoFocus value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Date"><input type="date" className="input" autoFocus value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         {!date && <Field label="Or roughly when" hint="A season, a month, or a few dates to ask venues about."><input className="input" value={dateIdeas} onChange={(e) => setIdeas(e.target.value)} placeholder="e.g. Fall 2027, a Saturday in September" /></Field>}
       </form>
     </Modal>

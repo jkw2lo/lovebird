@@ -1,10 +1,13 @@
-// Keeps your plan and photos as ordinary files in ./data, so they survive the
+// Keeps your events and photos as ordinary files in ./data, so they survive the
 // browser clearing its storage and are there no matter which browser you open.
 // The browser keeps its own copy too, so the app still works if this is offline.
 //
-//   data/plan.json             the whole plan
-//   data/photos/<id>           photos, one file each
-//   data/history/<date>.json   the plan as it was at the start of each day (last 30 kept)
+//   data/events/<id>.json           one file per event
+//   data/photos/<id>                photos, one file each
+//   data/history/<id>/<date>.json   the event as it was at the start of each day (last 30 kept)
+//   data/deleted/                   events you deleted, in case you want one back
+//   data/plan.json                  from before there were events; moved to history/ once it's
+//                                   been saved as an event
 //
 // data/ is in .gitignore: it is your private wedding info and never goes to GitHub.
 
@@ -43,17 +46,31 @@ function writeAtomic(file, data) {
   return next;
 }
 
-async function snapshotToday(dir, planFile) {
-  const day = new Date().toISOString().slice(0, 10);
-  const historyDir = path.join(dir, 'history');
-  const target = path.join(historyDir, `${day}.json`);
+async function snapshotToday(dir, id) {
+  const historyDir = path.join(dir, 'history', id);
+  const target = path.join(historyDir, `${new Date().toISOString().slice(0, 10)}.json`);
   try { await fs.access(target); return; } catch { /* not yet today */ }
   try {
     await fs.mkdir(historyDir, { recursive: true });
-    await fs.copyFile(planFile, target);
+    await fs.copyFile(path.join(dir, 'events', `${id}.json`), target);
     const old = (await fs.readdir(historyDir)).filter((f) => f.endsWith('.json')).sort().slice(0, -KEEP_DAYS);
     await Promise.all(old.map((f) => fs.unlink(path.join(historyDir, f))));
   } catch { /* first save: nothing to snapshot */ }
+}
+
+async function moveTo(dir, file, name) {
+  try {
+    await fs.access(file);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.rename(file, path.join(dir, name));
+  } catch { /* nothing there */ }
+}
+
+async function readJson(file) {
+  try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch (err) {
+    if (err.code !== 'ENOENT') console.error(`Lovebird couldn't read ${file}: ${err.message}`);
+    return null;
+  }
 }
 
 // Other websites open in the same browser can send requests to localhost too.
@@ -69,7 +86,8 @@ export function fromThisApp(req) {
 }
 
 export function storage(dataDir) {
-  const planFile = path.join(dataDir, 'plan.json');
+  const legacyFile = path.join(dataDir, 'plan.json');
+  const eventDir = path.join(dataDir, 'events');
   const photoDir = path.join(dataDir, 'photos');
   const safeId = (id) => /^[\w.-]{1,120}$/.test(id) && !id.startsWith('.');
 
@@ -78,22 +96,32 @@ export function storage(dataDir) {
     if (!url.pathname.startsWith('/api/')) return next();
     if (!fromThisApp(req)) { res.statusCode = 403; res.end(); return; }
     try {
-      if (url.pathname === '/api/plan') {
-        if (req.method === 'GET') {
-          try {
-            res.setHeader('Content-Type', 'application/json');
-            res.end(await fs.readFile(planFile));
-          } catch {
-            res.end('null'); // no plan saved yet
-          }
-          return;
-        }
+      if (url.pathname === '/api/plans' && req.method === 'GET') {
+        let files = [];
+        try { files = (await fs.readdir(eventDir)).filter((f) => f.endsWith('.json')); } catch { /* none yet */ }
+        const plans = (await Promise.all(files.map((f) => readJson(path.join(eventDir, f))))).filter(Boolean);
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ plans, legacy: await readJson(legacyFile) }));
+        return;
+      }
+
+      const event = url.pathname.match(/^\/api\/plans\/([^/]+)$/);
+      if (event) {
+        const id = decodeURIComponent(event[1]);
+        if (!safeId(id)) { res.statusCode = 400; res.end(); return; }
+        const file = path.join(eventDir, `${id}.json`);
         if (req.method === 'PUT') {
           const body = await readBody(req, MAX_PLAN_BYTES);
-          JSON.parse(body.toString('utf8')); // refuse anything that isn't valid JSON
-          await fs.mkdir(dataDir, { recursive: true });
-          await snapshotToday(dataDir, planFile);
-          await writeAtomic(planFile, body);
+          const plan = JSON.parse(body.toString('utf8')); // refuse anything that isn't valid JSON
+          await fs.mkdir(eventDir, { recursive: true });
+          await snapshotToday(dataDir, id);
+          await writeAtomic(file, body);
+          if (plan.legacy) await moveTo(path.join(dataDir, 'history'), legacyFile, 'plan-before-events.json');
+          res.end('{"ok":true}');
+          return;
+        }
+        if (req.method === 'DELETE') {
+          await moveTo(path.join(dataDir, 'deleted'), file, `${id}-${Date.now()}.json`);
           res.end('{"ok":true}');
           return;
         }

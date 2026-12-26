@@ -290,12 +290,12 @@ export const PRIORITY_CATEGORIES = {
 
 // Splits a total across budget lines, giving priority categories about 40% more,
 // rounded to the nearest $50 and adjusted so it adds up exactly.
-export function suggestSplit(total, priorities = []) {
+export function suggestSplit(total, priorities = [], lines = BUDGET_LINES) {
   const boosted = new Set(priorities.flatMap((p) => PRIORITY_CATEGORIES[p] || []));
-  const weights = BUDGET_LINES.map((l) => l.budgetPct * (boosted.has(l.key) ? (l.key === 'other' ? 2 : 1.4) : 1));
+  const weights = lines.map((l) => l.budgetPct * (boosted.has(l.key) ? (l.key === 'other' ? 2 : 1.4) : 1));
   const sum = weights.reduce((a, b) => a + b, 0);
   const amounts = weights.map((w) => Math.round(((total * w) / sum) / 50) * 50);
   const drift = total - amounts.reduce((a, b) => a + b, 0);
   amounts[amounts.length - 1] += drift;
-  return Object.fromEntries(BUDGET_LINES.map((l, i) => [l.key, amounts[i]]));
+  return Object.fromEntries(lines.map((l, i) => [l.key, amounts[i]]));
 }

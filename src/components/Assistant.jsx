@@ -48,6 +48,7 @@ export default function Assistant() {
     if (!content || streaming !== null) return;
     setDraft('');
     setError('');
+    const event = getState().id; // the answer goes here even if you've switched since
     const userMsg = { id: newId('m_'), role: 'user', content };
     update((s) => { s.chat.push(userMsg); if (s.chat.length > 60) s.chat.splice(0, s.chat.length - 60); });
     const history = [...getState().chat].map(({ role, content: c }) => ({ role, content: c }));
@@ -56,11 +57,11 @@ export default function Assistant() {
     try {
       const { askPlanner } = await import('../lib/ai.js');
       const reply = await askPlanner({ state: getState(), history, onText: setStreaming, signal: abort.current.signal });
-      if (reply.trim()) update((s) => { s.chat.push({ id: newId('m_'), role: 'assistant', content: reply }); });
+      if (reply.trim()) update((s) => { s.chat.push({ id: newId('m_'), role: 'assistant', content: reply }); }, event);
     } catch (err) {
       setError(err.message || String(err));
       // Drop the unanswered question so the conversation stays valid.
-      update((s) => { s.chat = s.chat.filter((m) => m.id !== userMsg.id); });
+      update((s) => { s.chat = s.chat.filter((m) => m.id !== userMsg.id); }, event);
       setDraft(content);
     } finally {
       setStreaming(null);

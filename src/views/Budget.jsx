@@ -3,7 +3,7 @@ import BudgetBuilder from '../components/BudgetBuilder.jsx';
 import { ChevronDown, Plus, Trash2, RotateCcw, Wand2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { deletePayment, removeItems } from '../lib/actions.js';
-import { budgetSummary, vendorCost } from '../lib/derive.js';
+import { budgetSummary, isParty, vendorCost } from '../lib/derive.js';
 import { BUDGET_LINES } from '../data/categories.js';
 import { money, fmtDate, newId, relDays, daysBetween, parseDay, today, dayString } from '../lib/util.js';
 import { PageHead, MoneyInput, Text, Bar, Segmented, toast } from '../components/ui.jsx';
@@ -22,7 +22,7 @@ export default function Budget({ query }) {
 
   return (
     <div className="stack loose">
-      <PageHead eyebrow="Budget" title="Where the money goes" lede="Targets start from typical splits for a US wedding. Change any of them; booked vendors and extra expenses fill in what's committed.">
+      <PageHead eyebrow="Budget" title="Where the money goes" lede={`Targets start from ${isParty(state) ? 'a typical split for a party' : 'typical splits for a US wedding'}. Change any of them; booked vendors and extra expenses fill in what's committed.`}>
         <AskButton prompt={'Look at our budget. Are we on track, and where could we save if we need to?'} />
         <button className="btn" onClick={() => setBuilding(true)}><Wand2 size={15} /> Plan it step by step</button>
       </PageHead>

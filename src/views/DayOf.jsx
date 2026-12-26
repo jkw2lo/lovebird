@@ -2,6 +2,8 @@ import { Plus, Trash2, Printer, Wand2 } from 'lucide-react';
 import { useAppState, update } from '../lib/store.js';
 import { removeItems } from '../lib/actions.js';
 import { DAYOF_TEMPLATE } from '../data/dayof.js';
+import { PARTY_DAYOF } from '../data/party.js';
+import { isParty } from '../lib/derive.js';
 import { CATEGORY_BY_KEY } from '../data/categories.js';
 import { newId, fmtDate, fmtTime } from '../lib/util.js';
 import { PageHead, Text, Empty } from '../components/ui.jsx';
@@ -32,7 +34,7 @@ export default function DayOf() {
 
   return (
     <div className="stack loose">
-      <PageHead eyebrow="Day-of" title="The day, hour by hour" lede={`${state.wedding.date ? fmtDate(state.wedding.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + '. ' : ''}Share this with your vendors, your wedding party and whoever is running the day, so everyone knows where to be.`}>
+      <PageHead eyebrow="Day-of" title="The day, hour by hour" lede={`${state.wedding.date ? fmtDate(state.wedding.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + '. ' : ''}Share this with your vendors, ${isParty(state) ? 'helpers' : 'your wedding party'} and whoever is running the day, so everyone knows where to be.`}>
         <AskButton prompt={'Look over our day-of timeline. Is anything too tight or missing?'} disabled={!rows.length}>Check it with your planner</AskButton>
         <button className="btn" onClick={() => window.print()} disabled={!rows.length}><Printer size={15} /> Print</button>
         <button className="btn primary" onClick={add}><Plus size={16} /> Add</button>
@@ -57,10 +59,10 @@ export default function DayOf() {
         <div className="card">
           <Empty emoji="🕰️" title="Start with a typical day" action={
             <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" onClick={() => update((s) => { s.dayof = DAYOF_TEMPLATE.map((r) => ({ id: newId('d_'), notes: '', ...r })); })}><Wand2 size={15} /> Use the template</button>
+              <button className="btn primary" onClick={() => update((s) => { s.dayof = (isParty(s) ? PARTY_DAYOF : DAYOF_TEMPLATE).map((r) => ({ id: newId('d_'), notes: '', ...r })); })}><Wand2 size={15} /> Use the template</button>
               <button className="btn" onClick={add}>Start blank</button>
             </div>
-          }>The template is built around a 5pm ceremony with a first look. Shift the times to fit your day.</Empty>
+          }>{isParty(state) ? 'The template is an evening party starting at 6pm.' : 'The template is built around a 5pm ceremony with a first look.'} Shift the times to fit your day.</Empty>
         </div>
       ) : (
         <section className="timeline">

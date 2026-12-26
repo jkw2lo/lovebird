@@ -1,0 +1,42 @@
+// Who can see and change what Lovebird saves online.
+//
+// Put your own Google address in mayCreate() before publishing. Do that in the Firebase
+// console (Firestore → Rules), not here: this file is public on GitHub.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Lovebird: start. If the project has other apps, add this block beside their rules. ----
+    match /events/{event} {
+      function email() { return request.auth.token.email.lower(); }
+      function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+
+      // The app is public, so this is what stops strangers saving their own events in your
+      // project. People you invite to an event don't need to be here.
+      function mayCreate() { return email() in ['you@example.com']; }
+
+      function isMember() { return signedIn() && email() in resource.data.members; }
+      function isOwner() { return signedIn() && request.auth.uid == resource.data.owner; }
+      function changes(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+
+      allow read: if isMember();
+      allow create: if signedIn() && mayCreate()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members == [email()];
+      allow update: if
+        // Saving the plan.
+        (isMember() && changes(['rev', 'title', 'updatedAt']))
+        // The owner invites and removes people, but always stays in.
+        || (isOwner() && changes(['members']) && resource.data.ownerEmail in request.resource.data.members && request.resource.data.members.size() <= 10)
+        // Anyone else can leave.
+        || (isMember() && !isOwner() && changes(['members']) && request.resource.data.members == resource.data.members.removeAll([email()]));
+      allow delete: if isOwner();
+
+      function mayEdit() { return signedIn() && email() in get(/databases/$(database)/documents/events/$(event)).data.members; }
+      match /parts/{part} { allow read, write: if mayEdit(); }
+      match /photos/{photo} { allow read, write: if mayEdit(); }
+    }
+    // ---- Lovebird: end ----
+  }
+}

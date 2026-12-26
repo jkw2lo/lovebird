@@ -1,15 +1,28 @@
 // Everything computed from the plan: due dates, what's next, budget totals, headcounts.
 
-import { TASKS, PHASES } from '../data/plan.js';
+import { TASKS, PHASES, PHASE_BEFORE } from '../data/plan.js';
+import { PARTY_TASKS, PARTY_PHASES, PARTY_ESSENTIALS, PARTY_SPLIT } from '../data/party.js';
 import { CATEGORIES, BUDGET_LINES } from '../data/categories.js';
 import { parseDay, addDays, today, daysBetween, dayString } from './util.js';
+
+// ---------- what kind of event it is
+
+export const isParty = (state) => state.event.kind === 'party';
+export const tasksFor = (state) => (isParty(state) ? PARTY_TASKS : TASKS);
+export const phasesFor = (state) => (isParty(state) ? PARTY_PHASES : PHASES);
+// When a step you add yourself is due, by phase.
+export const phaseBefore = (state, key) => (isParty(state) ? PARTY_PHASES.find((p) => p.key === key).before : PHASE_BEFORE[key]);
+export const essentialsFor = (state) => CATEGORIES.filter((c) => (isParty(state) ? PARTY_ESSENTIALS.includes(c.key) : c.essential));
+export const budgetLinesFor = (state) => (isParty(state) ? BUDGET_LINES.map((l) => ({ ...l, budgetPct: PARTY_SPLIT[l.key] || 0 })) : BUDGET_LINES);
+// "wedding" or "party", for use in a sentence.
+export const eventWord = (state) => (isParty(state) ? 'party' : 'wedding');
 
 // ---------- tasks
 
 export function allTasks(state) {
   const custom = state.customTasks.map((t) => ({ ...t, custom: true, tips: [], why: '' }));
-  const order = Object.fromEntries(PHASES.map((p, i) => [p.key, i]));
-  return [...TASKS, ...custom].sort((a, b) => order[a.phase] - order[b.phase] || b.before - a.before);
+  const order = Object.fromEntries(phasesFor(state).map((p, i) => [p.key, i]));
+  return [...tasksFor(state), ...custom].sort((a, b) => order[a.phase] - order[b.phase] || b.before - a.before);
 }
 
 export function bookedVendor(state, category) {
@@ -20,16 +33,17 @@ export function bookedVendor(state, category) {
 // squeeze it into the time there is, so nothing is late on the day you start. The last
 // 60 days (invitations, headcounts, license) keep their real timing where they can;
 // everything earlier shares out the rest.
-const FULL_LEAD = 400;
-const FIXED_END = 60;
+// A party needs about three months, and its last two weeks are the ones that stay put.
+const timing = (state) => (isParty(state) ? { full: 95, fixed: 14 } : { full: 400, fixed: 60 });
 
 function daysBefore(state, wedding, before) {
+  const { full, fixed } = timing(state);
   const lead = daysBetween(startDay(state), wedding);
-  if (before <= 0 || lead <= 0 || lead >= FULL_LEAD) return before;
-  const end = Math.min(FIXED_END, Math.floor(lead / 2));
-  if (before <= FIXED_END) return Math.round((before * end) / FIXED_END);
+  if (before <= 0 || lead <= 0 || lead >= full) return before;
+  const end = Math.min(fixed, Math.floor(lead / 2));
+  if (before <= fixed) return Math.round((before * end) / fixed);
   const start = Math.max(end, lead - 7); // a week's grace before the first step is due
-  return Math.round(end + ((Math.min(before, FULL_LEAD) - FIXED_END) * (start - end)) / (FULL_LEAD - FIXED_END));
+  return Math.round(end + ((Math.min(before, full) - fixed) * (start - end)) / (full - fixed));
 }
 
 function startDay(state) {
@@ -40,9 +54,9 @@ function startDay(state) {
 
 export function shortNotice(state) {
   const wedding = parseDay(state.wedding.date);
-  if (!wedding) return false;
+  if (!wedding || isParty(state)) return false;
   const lead = daysBetween(startDay(state), wedding);
-  return lead > 0 && lead < FULL_LEAD - 60;
+  return lead > 0 && lead < timing(state).full - 60;
 }
 
 export function taskDue(state, task) {
@@ -54,7 +68,7 @@ export function taskDue(state, task) {
 // When a phase happens: real months once there's a date, a rule of thumb until then.
 export function phaseWhen(state, phase) {
   if (!state.wedding.date || ['week', 'after'].includes(phase.key)) return phase.when;
-  const dues = TASKS.filter((t) => t.phase === phase.key).map((t) => taskDue(state, t));
+  const dues = tasksFor(state).filter((t) => t.phase === phase.key).map((t) => taskDue(state, t));
   const from = new Date(Math.min(...dues));
   const to = new Date(Math.max(...dues));
   const month = (d, year) => d.toLocaleDateString('en-US', { month: 'short', ...(year ? { year: 'numeric' } : {}) });
@@ -89,7 +103,7 @@ export function taskStatus(state, task) {
 function effectiveDaysLeft(state, task) {
   const s = taskStatus(state, task);
   if (s.daysLeft !== null) return s.daysLeft;
-  return 395 - task.before;
+  return timing(state).full - 5 - task.before;
 }
 
 // The handful of steps to focus on now: overdue or coming due, in plan order.
@@ -112,7 +126,7 @@ export function nextStep(state) {
 
 export function phaseProgress(state) {
   const tasks = allTasks(state);
-  return PHASES.map((phase) => {
+  return phasesFor(state).map((phase) => {
     const items = tasks.filter((t) => t.phase === phase.key);
     const statuses = items.map((t) => taskStatus(state, t));
     const relevant = statuses.filter((s) => !s.skipped);
@@ -170,7 +184,7 @@ export function vendorVisits(state) {
 
 export function budgetSummary(state) {
   const total = Number(state.wedding.budget) || 0;
-  const lines = BUDGET_LINES.map((line) => {
+  const lines = budgetLinesFor(state).map((line) => {
     const allocated = state.budget.allocations[line.key] ?? Math.round((total * line.budgetPct) / 100);
     const booked = state.vendors.filter((v) => v.category === line.key && v.status === 'booked');
     const vendorCommitted = booked.reduce((sum, v) => sum + (vendorCost(v) || 0), 0);
@@ -180,7 +194,9 @@ export function budgetSummary(state) {
     const paid = state.payments.filter((p) => p.paid && ((p.vendorId && vendorIds.has(p.vendorId)) || (!p.vendorId && (p.category || 'other') === line.key))).reduce((s, p) => s + (Number(p.amount) || 0), 0)
       + extras.filter((e) => e.paid).reduce((s, e) => s + (Number(e.amount) || 0), 0);
     return { ...line, allocated, committed: vendorCommitted + extrasCommitted, paid, booked, extras };
-  });
+  })
+    // A party has no rings or officiant unless you add them.
+    .filter((l) => !isParty(state) || l.budgetPct || l.allocated || l.committed || l.paid);
   const allocated = lines.reduce((s, l) => s + l.allocated, 0);
   const committed = lines.reduce((s, l) => s + l.committed, 0);
   const paid = lines.reduce((s, l) => s + l.paid, 0);
@@ -234,6 +250,11 @@ export function sideLabel(state, side) {
   if (side === 'p1') return partner1 || 'Partner 1';
   if (side === 'p2') return partner2 || 'Partner 2';
   return 'Both';
+}
+
+// What to call an event in a list or a heading: its name if it has one, or the couple.
+export function eventTitle(state) {
+  return state.event.name || (isParty(state) ? 'Party' : coupleName(state));
 }
 
 export function coupleName(state) {
