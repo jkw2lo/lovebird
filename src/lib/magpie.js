@@ -7,7 +7,7 @@
 
 import { guessCategory, CATEGORY_BY_KEY } from '../data/categories.js';
 import { storePhoto } from './photos.js';
-import { update, getState } from './store.js';
+import { update } from './store.js';
 import { newId } from './util.js';
 
 export async function readBackup(file) {
@@ -134,8 +134,4 @@ export function newVendor(fields) {
     answers: {}, tags: [], favorite: false, createdAt: Date.now(),
     ...fields,
   };
-}
-
-export function hasImports() {
-  return getState().imports.length > 0;
 }

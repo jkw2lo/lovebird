@@ -7,7 +7,7 @@ import { HAS_CLOUD, invite, removeMember, retry, signIn, signOut, useCloud } fro
 import { SITE_URL } from '../config.js';
 import { eventTitle } from '../lib/derive.js';
 import { HAS_SERVER, fmtDate, plural } from '../lib/util.js';
-import { Field, toast } from './ui.jsx';
+import { toast } from './ui.jsx';
 
 // Where your events are saved: the summary in the sidebar, and the section in Settings.
 

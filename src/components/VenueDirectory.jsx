@@ -3,7 +3,7 @@ import { useMemo, useState, useCallback, lazy, Suspense } from 'react';
 // The map library only loads when you switch to the map.
 const VenueMap = lazy(() => import('./VenueMap.jsx'));
 import { Plus, Check, ExternalLink, Users, Info, MapPin } from 'lucide-react';
-import { update, getState } from '../lib/store.js';
+import { update } from '../lib/store.js';
 import { VENUE_CITIES, TORONTO, VENUE_TYPES, CATERING_LABEL, venueEstimate, cityFor } from '../data/venues.js';
 import { budgetSummary } from '../lib/derive.js';
 import { newVendor } from '../lib/magpie.js';
@@ -261,8 +261,4 @@ function VenueDetail({ city, row, guests, target, added, onClose }) {
       </div>
     </Modal>
   );
-}
-
-export function cityHasDirectory() {
-  return !!cityFor(getState().wedding.city);
 }

@@ -15,7 +15,7 @@ Then open http://localhost:5190. (`npm start` builds and serves the production v
 
 ### The online copy
 
-Every push to `main` builds the app and publishes it to https://jkw2lo.github.io/lovebird/ (see `.github/workflows/pages.yml`). It works on any device, including your phone, with two differences: there's no `data` folder, and link previews don't work. Until you set up another place to save, events are only in that browser. **Settings → Where your events are saved** has the choices: sign in with Google (needs [setup](#google-sign-in)), keep a JSON file up to date in a folder you choose (Chrome and Edge on a computer), or export backups. Signing in on both is also how the online copy and the one on your computer stay the same.
+Every push to `main` runs the tests, builds the app and publishes it to https://jkw2lo.github.io/lovebird/ (see `.github/workflows/pages.yml`). It works on any device, including your phone, with two differences: there's no `data` folder, and link previews don't work. Until you set up another place to save, events are only in that browser. **Settings → Where your events are saved** has the choices: sign in with Google (needs [setup](#google-sign-in)), keep a JSON file up to date in a folder you choose (Chrome and Edge on a computer), or export backups. Signing in on both is also how the online copy and the one on your computer stay the same.
 
 ## What's in it
 
@@ -104,7 +104,7 @@ src/
   lib/backup.js        the JSON file format, export and restore
   lib/cloudSync.js     keeps events in step with the online copy
   lib/cloudFirebase.js Google sign-in and Firestore
-  lib/merge.js         combines two people's edits (tests in test/, run npm test)
+  lib/merge.js         combines two people's edits
   lib/actions.js       shared changes with Undo (finish a step, delete, unbook)
   lib/photos.js        photo shrinking and disk mirroring
   lib/derive.js        due dates, what's next, budget and guest totals
@@ -117,6 +117,7 @@ src/
   views/               one file per page
 share-service/         the PIN service (Cloudflare Worker), and a local version to try
 firestore.rules        who can open and change events online
+test/                  tests for merging and online saving (npm test), with a stand-in for Firebase
 server/storage.js      saves events and photos to data/
 vite.config.js         dev server, plus /api/unfurl and /api/image for link previews
 ```

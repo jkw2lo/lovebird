@@ -70,7 +70,3 @@ export async function getImage(id) {
 export async function getAllImages() {
   return promisify((await store('images')).getAll());
 }
-
-export async function deleteImage(id) {
-  return promisify((await store('images', 'readwrite')).delete(id));
-}

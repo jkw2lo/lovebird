@@ -18,9 +18,6 @@ export const SCHEMA_VERSION = 5;
 
 // Settings that never leave this browser: not saved to files, not synced.
 export const NO_SECRETS = { apiKey: '', shareKey: '' };
-export function secretsOf(settings) {
-  return Object.fromEntries(Object.keys(NO_SECRETS).map((k) => [k, (settings && settings[k]) || '']));
-}
 
 export function initialState() {
   return {
@@ -303,12 +300,6 @@ export async function imageUrl(id) {
   // A photo that isn't here yet may still arrive from the other person's device.
   if (url) urlCache.set(id, url);
   return url;
-}
-
-export function forgetImageUrl(id) {
-  const url = urlCache.get(id);
-  if (url) URL.revokeObjectURL(url);
-  urlCache.delete(id);
 }
 
 // A stored photo by id, or a remote photo URL as a fallback.

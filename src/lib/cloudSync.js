@@ -13,7 +13,7 @@ import { getPhoto, setOnlinePhotos, shrink } from './photos.js';
 import { eventTitle } from './derive.js';
 
 export const HAS_CLOUD = !!FIREBASE;
-const WAIT = 1500;
+let wait = 1500; // after your last change
 const RETRY = 30000;
 const MAX_PHOTO = 900_000; // Firestore holds up to 1 MB per document
 
@@ -28,8 +28,9 @@ function set(patch) {
   listeners.forEach((fn) => fn());
 }
 const setStatus = (id, value) => { if (info.status[id] !== value) set({ status: { ...info.status, [id]: value } }); };
+export const getCloud = () => info;
 export function useCloud() {
-  return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn); }, () => info);
+  return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn); }, getCloud);
 }
 
 // ---------- an event as parts
@@ -243,24 +244,26 @@ function onUser(user) {
   if (user) stopWatching = backend.watch(user, onList, (err) => set({ error: explain(err) }));
 }
 
-/** Starts syncing. `use` stands in for Firebase when trying things out. */
-export function startCloud(use) {
-  if (!HAS_CLOUD && !use) return undefined;
+/** Starts syncing. Tests pass a shorter wait. */
+export function startCloud(waitFor = wait) {
+  if (!HAS_CLOUD) return undefined;
+  wait = waitFor;
   let stopUser = null;
   let stopped = false;
   (async () => {
-    const loaded = use || await import('./cloudFirebase.js');
+    const loaded = await import('./cloudFirebase.js');
     if (stopped) return;
     backend = loaded;
     stopUser = backend.onUser(onUser);
   })().catch((err) => set({ ready: true, error: `Couldn't load Google sign-in. ${err.message}` }));
-  const stopChanges = onPlanChange((id, origin) => { if (info.user && origin !== 'cloud' && origin !== 'removed') later(WAIT, id); });
+  const stopChanges = onPlanChange((id, origin) => { if (info.user && origin !== 'cloud' && origin !== 'removed') later(wait, id); });
   const all = () => { if (info.user) { for (const p of allPlans()) queue.add(p.id); run(); } };
   const onHide = () => { if (document.visibilityState === 'hidden' && timer) run(); };
   window.addEventListener('online', all);
   document.addEventListener('visibilitychange', onHide);
   return () => {
     stopped = true;
+    clearTimeout(timer);
     stopChanges();
     if (stopUser) stopUser();
     if (stopWatching) stopWatching();

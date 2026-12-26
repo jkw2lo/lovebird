@@ -7,6 +7,7 @@ import { startFolder } from './lib/folder.js';
 import { startCloud } from './lib/cloudSync.js';
 import Events, { EventCard } from './components/Events.jsx';
 import { SaveStatus } from './components/Saving.jsx';
+import { CrashGuard } from './components/Crash.jsx';
 import Assistant from './components/Assistant.jsx';
 import QuickAdd, { openQuickAdd } from './components/QuickAdd.jsx';
 import StepBar from './components/StepBar.jsx';
@@ -129,7 +130,7 @@ export default function App() {
         </header>
         <Fragment key={state.id}>
           <StepBar section={section} />
-          {routeView(parts, query)}
+          <CrashGuard page={parts.join('/')}>{routeView(parts, query)}</CrashGuard>
         </Fragment>
       </main>
 

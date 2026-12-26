@@ -158,10 +158,6 @@ export function vendorCost(vendor) {
   return q && q.total ? Number(q.total) : null;
 }
 
-export function vendorsIn(state, category) {
-  return state.vendors.filter((v) => v.category === category);
-}
-
 // Vendors you've written to who haven't answered, soonest reminder first.
 export function vendorFollowUps(state) {
   const now = today();

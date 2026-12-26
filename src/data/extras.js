@@ -422,8 +422,6 @@ export const EXTRAS = [
   },
 ];
 
-export const EXTRA_BY_ID = Object.fromEntries(EXTRAS.map((e) => [e.id, e]));
-
 /** [low, high] estimate for one extra at a guest count, or null if it depends. */
 export function extraEstimate(extra, guests) {
   const c = extra.cost;

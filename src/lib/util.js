@@ -14,13 +14,6 @@ export function money(amount, { cents = false } = {}) {
   return Number(amount).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: cents ? 2 : 0, minimumFractionDigits: cents ? 2 : 0 });
 }
 
-export function toNumber(v) {
-  if (typeof v === 'number') return v;
-  if (!v) return null;
-  const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 // ---------- dates (all plain YYYY-MM-DD strings, read as local dates)
 
 export function parseDay(s) {
